@@ -62,7 +62,6 @@ export function YouScreen() {
     <View>
       {!EMBEDDED && <><Line onPress={() => void backup()} label="Save a backup"><View style={{ flex: 1 }}><T w="bold">Save a backup</T><T size={14} soft>To Files, email or another phone. Photos aren't included</T></View></Line>
         <Line onPress={() => void restore()} label="Restore a backup"><T w="bold">Restore a backup</T></Line></>}
-      {go('Photo food finder', EMBEDDED ? 'Uses your Claude account in this preview' : 'Set up reading food from photos', 'PhotoSetup')}
       {go('About and sources', 'Where the food and price data comes from', 'About')}
     </View>
     <Btn kind="plain" label={`Delete ${a.name}'s data`} onPress={() => ask({ title: `Delete ${a.name}'s data?`, body: 'The diary, weights, photos and saved meals are erased from this phone. This cannot be undone.', yes: 'Delete everything', run: () => { data.photos.forEach(p => deletePhoto(p.src)); void deleteAccount(); } })} />
@@ -74,12 +73,12 @@ export function AboutScreen() {
   const day = new Date(PRICE_DATE + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return <Page title="About and sources" onBack={() => nav.goBack()}>
     <H size={19}>Foods</H><T>Everyday foods use the UK's official table, McCance and Widdowson's Composition of Foods Integrated Dataset 2019 (Public Health England, Open Government Licence v3.0). Raw and cooked weights differ, so pick the matching entry.</T>
-    <T>Branded products come from Open Food Facts, a public database under the Open Database Licence. Anyone can edit it, so check against the pack when it matters.</T>
+    <T>Branded products come from Open Food Facts, a public database under the Open Database Licence, using the extract published by lethio-food-db. Some American foods come from the US Department of Agriculture through TempoLife (tempolife.app, CC BY 4.0). Romanian dishes are worked out from typical recipes, and everyday foods from the middle value of similar products, so treat both as estimates. Anyone can edit it, so check against the pack when it matters.</T>
     <T>Restaurant figures are approximate, from public calorie listings in December 2026. Beers, ciders, spirits and some soft drinks are typical values for their strength or type.</T>
     <H size={19}>Food filters</H><T>Everyday foods are sorted by what they are, and branded ones by the labels recorded for them. Only clear matches are shown, so some suitable foods will be missing. Low FODMAP follows the diet sheets of Cambridge University Hospitals and Gloucestershire Hospitals NHS trusts, and is meant as a short trial with a dietitian.</T>
     <H size={19}>Prices</H><T>{`Supermarkets don't offer a public price feed. Built-in prices are a snapshot: Aldi, Tesco and Asda own-brand prices published by Pennypea on ${day} where available, and estimates (marked est.) for the rest. Your own prices always win.`}</T>
     <H size={19}>Targets</H><T>Daily calories use the Mifflin-St Jeor formula and your activity level. Ramay never sets a target below 1,500 kcal for men or 1,200 for women, and won't set weight loss below a healthy BMI. It's general guidance, not medical advice.</T>
-    <H size={19}>Privacy</H><T>There are no accounts, adverts or tracking. Your diary, weight and photos stay on this phone. What you type into the brand search, or a barcode you scan, is sent to Open Food Facts. If you use the photo food finder, that photo and its comment are sent to Anthropic, who make Claude, to be read. Ramay doesn't keep the photo. Backups are ordinary unlocked files, so keep them somewhere private.</T>
+    <H size={19}>Privacy</H><T>There are no accounts, adverts or tracking. Your diary, weight and photos stay on this phone. What you type into the brand search, or a barcode you scan, is sent to Open Food Facts. Food photos are only read in the copy of Ramay inside Claude, using your own Claude account. Ramay doesn't keep them. Backups are ordinary unlocked files, so keep them somewhere private.</T>
     <H size={19}>If food or weight is on your mind</H><T>Tracking isn't right for everyone, and it's fine to stop. If it's starting to feel like pressure, these are good places to talk.</T>
     <View>{link('Beat, the UK eating disorder charity', 'https://www.beateatingdisorders.org.uk')}{link('NHS mental health help', 'https://www.nhs.uk/mental-health/')}</View>
   </Page>;

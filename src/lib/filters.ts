@@ -69,6 +69,22 @@ const TIPS: [RegExp, string][] = [
 ];
 const plainMeat = (f: Food) => /^(MAC|MAE|MAG|MAI|MAA|MCA|MCC|MCE|MCG|MCI|MCK|MCM|MCO|MEA|MEC|MEE|JA|JK|JM)/.test(f.group ?? '');
 
+/**
+ * Most branded entries carry no diet labels, so vegetarian is judged by name. When a dish could go either way (a curry,
+ * a pie, jelly sweets), it's left out unless the name says it's meat free.
+ */
+const MEAT2 = /\b(mince|minced|wings?|drumsticks?|rashers?|pancetta|prosciutto|parma|serrano|iberico|bresaola|pastrami|peperami|biltong|jerky|brisket|ribs?|nduja|mortadella|black pudding|white pudding|saveloys?|pork|bratwurst|bockwurst|wurst|scratchings|crackling|foie|burgers?|meatballs?|kofta|kebabs?|koftas|doner|gyros|shawarma|donner|nuggets?|goujons?|kievs?|hot dogs?|hotdogs?|toad|carne|carnitas|birria|broth|bone|rabbit|pheasant|quail|poussin|tikka|masala|korma|jalfrezi|madras|bhuna|balti|dopiaza|rogan|vindaloo|biryani|curry|pies?|past(y|ies)|casserole|hotpot|stew|paella|jambalaya|ramen|gyoza|dumplings|wontons?|fajitas?|enchiladas?|chilli con|moussaka|cottage|shepherds?|cumberland|lincolnshire|chipolatas?|stuffing|gravy|bisto|oxo|haribo|sweets|gumm(y|ies)|gelatin|jell(y|ies)|percy|turkish|mallows?|rillettes|terrine|pui|porc|vita(?! (coco|hit|weat))|carnati|cabanos|parizer|crenvursti|salam(?! de biscui)|sunca|muschi|slanina|kaiser|jambon|poulet|collagen|bouillon|meat)\b/;
+const FISH2 = /\b(sea ?bass|trout|pollock|basa|sole|plaice|whitebait|sprats?|clams?|seafood|roe|hake|halibut|herrings?|monkfish|octopus|eel|surimi|sushi|cockles|tilapia|bream|pilchards?|whelks?|langoustines?|scallops?|nigiri|poke|ton|somon|macrou|hering|peste|crap|icre|nduja|fish sauce)\b/;
+/** Parts of words, so plurals, joined words and other languages are caught. */
+const MEAT3 = /canard|boeuf|saucis|viande|lardon|kaban|salam[eio]|kielbas|frank-?(fu)?r?t?er\b|frankf|frankur|franks in|hamburger|beefburger|steaks|burgers|wurst|kasslo|bolog|lasagn|ragu\b|meat(?!less)|beef|bacon|chicken|\bchicks?\b(?! ?peas?)|turkey|puten|huhn|hahn|poul[ae]|pollo|cerdo|porco|porky|jamb?on|hambl|\bhaml|\bhamt|snackingham|snackalami|schinken|speck\b|chori[sz]o|pep+eroni|quarter pounder|duck(?!weed)|duck?ling|pigs|\bpig\b|fillets?\b|\bthighs?\b|breasts?\b|mach?erel|schouder|\bcoq\b|antipasto|deli slices|protein pot|cured|\box\b(?!ford)|oxtail|venison|goose(?!berr)|fridge raid|serious pig|wieprz|drobi|kurcz|desrel|vistien|\bkalb|\brind|schwein|geflugel|gibier|cheesesteak|sasuge|jellybab|trifles?|panna ?cot|cheesecakes?|mousses?|gelatina|marsham|marshm|chew(s|its|ies|y (fruit|dragees|assorted))|hi-?chew|maoam|starburst|jelly/;
+const FISH3 = /tuna|tunna|thunfisch|tonijn|tunak|fish(?!less)|fisch(?!li)|makre|mack[ae]r|sardin|anchov|anchoa|salm(on|ao)|lachs|kippers?|crevette|prawn|shrimp|crab(?!ap)|poulpe|calamar|colin d|cabillaud|hareng|sled|john we[sd]t|haddock|\bcod\b|mussel|oyster(?! mush)|squid|hamsi/;
+const MEATLESS = /\b(vegetarian|vegan|veggie|quorn|meat.?free|meatless|plant|tofu|falafel|beanburger|linda mccartney|beyond|this isnt|chickn|no chicken|chicken.?less|soya mince|de post|fara carne)\b/;
+const RENNET2 = /\b(parmesan|parmigiano|reggiano|grana|pecorino|gorgonzola|gruyere|manchego|pesto|worcester\w*|caesar|carbonara)\b/;
+const flat = (f: Food) => `${f.name} ${f.brand ?? ''}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '');
+const byName = (f: Food, fishOk: boolean) => { const s = flat(f), ok = MEATLESS.test(s) && !/\b(chicken|beef|pork|bacon|ham|turkey|lamb) (and|&)/.test(s); return !RENNET2.test(s) && (ok || (!MEAT.test(s) && !MEAT2.test(s) && !MEAT3.test(s) && (fishOk || (!FISH.test(s) && !FISH2.test(s) && !FISH3.test(s))))); };
+/** Shown beside the results when filters rest on the product's name. */
+export const judgedByName = (f: Food) => (f.src === 'online' || f.src === 'us') && !f.labels?.length;
+
 const nameOf = (f: Food) => f.name.toLowerCase();
 export const isDrink = (f: Food) => f.group === 'DRINK' || (f.unit === 'ml' && !/undiluted|powder|condensed|evaporated|colostrum|human/.test(nameOf(f))) || !!f.labels?.includes('en:beverages') || (f.src === 'restaurant' && /flat white|latte|cappuccino/i.test(f.name));
 export const fodmapTip = (f: Food) => (suits(f, 'low-fodmap') ? TIPS.find(([r]) => r.test(nameOf(f)))?.[1] ?? null : null);
@@ -90,8 +106,8 @@ export function suits(f: Food, id: FilterId): boolean {
     const has = (...x: string[]) => x.some(v => f.labels?.includes(v)), vegan = has('en:vegan', 'en:vegan-society-approved', 'en:the-vegan-society');
     switch (id) {
       case 'vegan': return vegan;
-      case 'vegetarian': return vegan || has('en:vegetarian', 'en:vegetarian-society-approved');
-      case 'pescatarian': return vegan || has('en:vegetarian', 'en:vegetarian-society-approved') || (has('en:seafood', 'en:fishes') && !MEAT.test(s));
+      case 'vegetarian': return vegan || has('en:vegetarian', 'en:vegetarian-society-approved') || byName(f, false);
+      case 'pescatarian': return vegan || byName(f, true) || has('en:vegetarian', 'en:vegetarian-society-approved') || (has('en:seafood', 'en:fishes') && !MEAT.test(s));
       case 'gluten-free': return has('en:no-gluten', 'en:gluten-free');
       case 'dairy-free': return vegan || has('en:no-milk', 'en:dairy-free');
       case 'egg-free': return vegan || has('en:no-eggs');
@@ -99,6 +115,8 @@ export function suits(f: Food, id: FilterId): boolean {
       case 'low-fodmap': return has('en:low-fodmap', 'en:fodmap-friendly');
     }
   }
+  if (f.src === 'us') return id === 'vegetarian' ? byName(f, false) : id === 'pescatarian' ? byName(f, true) : false;
+  if (f.src === 'dish') return id === 'vegan' ? f.veg === 'vegan' : id === 'vegetarian' ? f.veg === 'vegan' || f.veg === 'vegetarian' : id === 'pescatarian' ? !!f.veg : id === 'dairy-free' || id === 'egg-free' ? f.veg === 'vegan' : false;
   if (f.src === 'own-brand') {
     const tags = PRODUCT_BY_ID[f.id.slice(4)]?.tags ?? [], no = (...x: string[]) => !tags.some(t => x.includes(t)), meatless = no('beef', 'pork', 'poultry');
     switch (id) {
@@ -107,7 +125,7 @@ export function suits(f: Food, id: FilterId): boolean {
     }
   }
   if (f.src === 'restaurant') {
-    if (id === 'vegan') return f.veg === 'vegan'; if (id === 'vegetarian') return !!f.veg; if (id === 'pescatarian') return !!f.veg || (FISH.test(s) || /sushi|filet-o-fish/.test(s)) && !MEAT.test(s);
+    if (id === 'vegan') return f.veg === 'vegan'; if (id === 'vegetarian') return f.veg === 'vegan' || f.veg === 'vegetarian'; if (id === 'pescatarian') return !!f.veg || (FISH.test(s) || /sushi|filet-o-fish/.test(s)) && !MEAT.test(s);
     return id === 'dairy-free' || id === 'egg-free' ? f.veg === 'vegan' : false;   // chains cook in shared kitchens, so no other promises
   }
   const veggie = VEGGIE.test(s), animal = /^M/.test(g) || MEAT.test(s), fishy = /^J/.test(g) || FISH.test(s);

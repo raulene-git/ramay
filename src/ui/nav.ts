@@ -5,7 +5,7 @@ import type { Entry, Food, Meal } from '../lib/types';
 
 export type Screens = {
   Tabs: undefined; Add: { meal: Meal; template?: boolean }; Food: { food: Food; meal: Meal; entryId?: string; amt?: number; template?: boolean };
-  Photo: { meal: Meal; template?: boolean }; PhotoSetup: undefined;
+  Photo: { meal: Meal; template?: boolean };
   Scan: { meal: Meal; template?: boolean }; NewFood: { meal: Meal; name?: string; template?: boolean };
   Template: { id?: string; meal: Meal; entries?: Entry[]; name?: string }; Nutrients: undefined;
   Goal: undefined; Diet: undefined; Tastes: undefined; Planner: undefined; Plan: { id: string }; Recipe: { planId: string; day: number; slot: Slot }; About: undefined; Setup: undefined;

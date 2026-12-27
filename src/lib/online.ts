@@ -1,6 +1,7 @@
 import { WEB } from './platform';
 import type { Food } from './types';
 import { cleanText } from './backup';
+import { findBarcode, loadCatalogue } from './catalogue';
 import { plausible, words } from './search';
 
 /**
@@ -73,10 +74,13 @@ export async function searchOnline(text: string): Promise<Food[]> {
     const rest = words(text).filter(w => !BRANDS.some(b => words(b).includes(w))).join(' ');
     if (rest) data = await getJson(url(`${rest} countries:"en:united-kingdom"`));
   }
+  // Then anywhere in the world, which is how most Romanian and imported products are found.
+  if ((data?.hits?.length ?? 0) < 5) { const all = await getJson(url(buildQuery(text).replace(/ countries:.*$/, ''))).catch(() => null); data = { hits: [...(data?.hits ?? []), ...(all?.hits ?? [])] }; }
   return ((data?.hits ?? []) as any[]).map(fromOff).filter((f): f is Food => !!f && plausible(f));
 }
 export async function lookupBarcode(code: string): Promise<Food | null> {
   if (!/^\d{8,14}$/.test(code)) return null;                                // QR codes and other text never leave the phone
+  await loadCatalogue(); const known = findBarcode(code); if (known) return known;
   const data = await getJson(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`);
   return data?.product ? fromOff({ ...data.product, code }) : null;
 }

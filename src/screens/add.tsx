@@ -1,12 +1,13 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Camera, Pencil, Plus, ScanBarcode, Search, SlidersHorizontal, Trash2, X } from '../ui/icons';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import { LOCAL_FOODS, RESTAURANT_FOODS } from '../lib/foods';
 import { amountOf, sumEntries, uid } from '../lib/nutrition';
 import { EMBEDDED } from '../lib/platform';
 import { lookupBarcode, searchOnline } from '../lib/online';
-import { FILTER, FILTERS, filtersFor, fodmapTip, passes, type FilterId } from '../lib/filters';
+import { FILTER, FILTERS, filtersFor, fodmapTip, judgedByName, passes, type FilterId } from '../lib/filters';
+import { catalogueSize, loadCatalogue, searchCatalogue } from '../lib/catalogue';
 import { browse, dedupe, searchFoods, type Group } from '../lib/search';
 import type { Entry, Food, Meal, Template } from '../lib/types';
 import { MEALS, mealName, useApp, useData } from '../store/app';
@@ -20,7 +21,7 @@ export const PREVIEW = EMBEDDED;
 export const basket: { items: Entry[] } = { items: [] };
 
 const usual = (f: Food, last?: Record<string, number>): number => last?.[f.id] ?? f.servings[0]?.[1] ?? (f.basis === 'portion' ? 1 : 100);
-const sourceTag = (f: Food) => f.src === 'restaurant' || f.group === 'DRINK' ? 'approx.' : f.src === 'custom' ? 'yours' : f.src === 'photo' ? 'estimate' : '';
+const sourceTag = (f: Food) => f.src === 'us' ? 'US version' : f.src === 'dish' || f.src === 'restaurant' || f.group === 'DRINK' ? 'approx.' : f.src === 'custom' ? 'yours' : f.src === 'photo' ? 'estimate' : '';
 
 function FoodRow({ g, meal, template, fod }: { g: Group; meal: Meal; template?: boolean; fod?: boolean }) {
   const nav = useNav(), t = useTheme(), { log, say } = useApp(), { showNumbers: numbers, last } = useData(), [open, setOpen] = useState(false), f = g.food, amt = usual(f, last), tip = fod ? fodmapTip(f) ?? '' : '';
@@ -44,20 +45,23 @@ function FoodRow({ g, meal, template, fod }: { g: Group; meal: Meal; template?: 
 type Tab = 'all' | 'meals' | 'out';
 export function AddScreen() {
   const nav = useNav(), t = useTheme(), { meal: first, template } = useParams<'Add'>(), data = useData(), { useTemplate, removeTemplate, say } = useApp();
-  const [meal, setMeal] = useState<Meal>(first), [q, setQ] = useState(''), [tab, setTab] = useState<Tab>('all'), [online, setOnline] = useState<{ q: string; foods: Food[] } | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), run = useRef(0), [on, setOn] = useState<FilterId[]>(() => filtersFor(data.diet));
+  const [meal, setMeal] = useState<Meal>(first), [q, setQ] = useState(''), [tab, setTab] = useState<Tab>('all'), [online, setOnline] = useState<{ q: string; foods: Food[] } | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), run = useRef(0), [on, setOn] = useState<FilterId[]>(() => filtersFor(data.diet)), [size, setSize] = useState(catalogueSize), [more, setMore] = useState(''), slow = useDeferredValue(q.trim());
+  useEffect(() => { void loadCatalogue().then(() => setSize(catalogueSize())); }, []);
   const pool = useMemo(() => [...data.custom, ...LOCAL_FOODS], [data.custom]);
   const shown = useMemo(() => { const all = tab === 'out' ? RESTAURANT_FOODS : pool; return on.length ? all.filter(f => passes(f, on)) : all; }, [tab, pool, on]);
   const picking = on.length > 0 && String(on) !== String(filtersFor(data.diet));
   const local = useMemo(() => dedupe(q.trim() ? searchFoods(q, shown, data.uses) : picking && !(tab === 'out' && !on.length) ? browse(shown, data.uses) : []), [q, shown, data.uses, picking, tab, on]);
+  const brands = useMemo(() => (size && slow.length > 1 && tab === 'all' ? dedupe(searchCatalogue(slow, 60, f => passes(f, on))) : []), [size, slow, tab, on]);
+  const all = more === q, top = all || !brands.length || tab !== 'all' ? local : local.slice(0, 8), someBrands = all ? brands : brands.slice(0, 15), hiddenRows = local.length - top.length + brands.length - someBrands.length;
   const chains = useMemo(() => [...new Set(RESTAURANT_FOODS.filter(f => passes(f, on)).map(f => f.brand!))], [on]);
   const go = async () => {
     const text = q.trim(); if (text.length < 2) return;
     const id = ++run.current; setBusy(true); setErr('');
     try { const foods = await searchOnline(text); if (id === run.current) setOnline({ q: text, foods }); }
-    catch { if (id === run.current) setErr(PREVIEW ? "This preview can't reach the branded product search. It works in the phone app." : "Couldn't reach the branded product search. Check your connection and try again."); }
+    catch { if (id === run.current) setErr(PREVIEW ? "The online search doesn't work inside Claude. It does in the home screen app." : "Couldn't reach the branded product search. Check your connection and try again."); }
     if (id === run.current) setBusy(false);
   };
-  const web = useMemo(() => (online && online.q === q.trim() ? dedupe(online.foods.filter(f => passes(f, on))) : []), [online, q, on]), hidden = online?.q === q.trim() ? online.foods.length - online.foods.filter(f => passes(f, on)).length : 0;
+  const web = useMemo(() => (online && online.q === q.trim() ? dedupe(online.foods.filter(f => passes(f, on) && !brands.some(b => b.food.id === f.id || b.similar.some(s => s.id === f.id)))) : []), [online, q, on, brands]), hidden = online?.q === q.trim() ? online.foods.length - online.foods.filter(f => passes(f, on)).length : 0;
   const templates = [...data.templates].sort((a, b) => b.uses - a.uses).filter(x => !q || x.name.toLowerCase().includes(q.toLowerCase()));
   const showMeals = tab === 'meals' && !template;
   return (
@@ -79,12 +83,15 @@ export function AddScreen() {
         {!q && !picking && tab === 'all' && <Btn small kind="soft" icon={Camera} label="Take a photo of your food" style={{ marginBottom: 16 }} onPress={() => nav.navigate('Photo', { meal, template })} />}
         {!q && !picking && tab === 'all' && (data.recents.length ? <><H size={18}>Recent</H>{dedupe(data.recents).slice(0, 15).map(g => <FoodRow key={g.food.id} g={{ ...g, similar: [] }} meal={meal} template={template} />)}</> : <Note>Try "porridge", "Greggs" or "lager". Foods you eat often move to the top.</Note>)}
         {!q && !picking && tab === 'out' && <Wrap>{chains.map(c => <Chip key={c} label={c} onPress={() => setQ(c)} />)}</Wrap>}
-        {!!q && tab === 'all' && !local.length && on.length > 0 && <Note>{`Nothing for "${q.trim()}" that is clearly ${on.map(i => FILTER[i].label.toLowerCase().replace('fodmap', 'FODMAP')).join(' and ')}. Turn a filter off to see everything.`}</Note>}
-        {local.map(g => <FoodRow key={g.food.id} fod={on.includes('low-fodmap')} g={g} meal={meal} template={template} />)}
+        {!!q && tab === 'all' && !local.length && !brands.length && on.length > 0 && <Note>{`Nothing for "${q.trim()}" that is clearly ${on.map(i => FILTER[i].label.toLowerCase().replace('fodmap', 'FODMAP')).join(' and ')}. Turn a filter off to see everything.`}</Note>}
+        {top.map(g => <FoodRow key={g.food.id} fod={on.includes('low-fodmap')} g={g} meal={meal} template={template} />)}
         {!!q && tab === 'out' && !local.length && <Note>That one isn't in the list. Most chains print calories on the menu, so you can add it yourself below.</Note>}
+        {!!q && tab === 'all' && someBrands.length > 0 && <View style={{ marginTop: top.length ? 18 : 0 }}><H size={18}>Brands</H>{someBrands.map(g => <FoodRow key={g.food.id} fod={on.includes('low-fodmap')} g={g} meal={meal} template={template} />)}
+          {on.some(i => i === 'vegetarian' || i === 'pescatarian') && someBrands.some(g => judgedByName(g.food)) && <T size={13} soft style={{ marginTop: 8 }}>Most of these are judged by name, so check the pack for things like gelatine.</T>}</View>}
+        {!!q && hiddenRows > 0 && <Btn small kind="soft" label={`Show ${hiddenRows} more`} style={{ marginTop: 14 }} onPress={() => setMore(q)} />}
         {!!q && tab === 'all' && <View style={{ marginTop: 18, gap: 10 }}>
-          {web.length > 0 ? <><H size={18}>Branded products</H>{web.map(g => <FoodRow key={g.food.id} g={g} meal={meal} template={template} />)}<T size={13} soft>From Open Food Facts, a public database. Entries whose numbers don't add up are left out.</T></>
-            : busy ? <ActivityIndicator color={t.accent} /> : <>{online?.q === q.trim() && !err && <Note>{hidden ? `${hidden} products were hidden because their labels don't say they fit your filters.` : 'No branded products found. Try fewer words, or scan the barcode.'}</Note>}{!!err && <Note>{err}</Note>}<Btn kind="soft" icon={Search} label={`Search brands for "${q.trim()}"`} onPress={() => void go()} /></>}
+          {web.length > 0 ? <><H size={18}>From the online search</H>{web.map(g => <FoodRow key={g.food.id} g={g} meal={meal} template={template} />)}<T size={13} soft>From Open Food Facts, a public database. Entries whose numbers don't add up are left out.</T></>
+            : busy ? <ActivityIndicator color={t.accent} /> : <>{online?.q === q.trim() && !err && <Note>{hidden ? `${hidden} products were hidden because their labels don't say they fit your filters.` : 'Nothing else found online. Try fewer words, or scan the barcode.'}</Note>}{!!err && <Note>{err}</Note>}<Btn kind="soft" icon={Search} label={`Search online for "${q.trim()}"`} onPress={() => void go()} /></>}
         </View>}
         {(!!q || tab === 'out') && <Btn kind="plain" icon={Pencil} label="Add it yourself" onPress={() => nav.navigate('NewFood', { meal, name: q, template })} />}
       </View>}
@@ -130,7 +137,7 @@ export function FoodScreen() {
     else { log(meal, [{ food: f, amt: amt! }]); say(`Added ${f.name} to ${meal}`); }
     nav.goBack();
   };
-  const src = { 'uk-table': 'Official UK food composition table', restaurant: 'Approximate. Chains change recipes, so check the menu if it matters', 'own-brand': 'Typical supermarket own-brand', online: 'Open Food Facts, a public database. Check against the pack', custom: 'Added by you', photo: 'Estimated from your photo', recipe: 'Worked out from the ingredients' }[f.src], source = f.group === 'DRINK' ? 'Typical for this kind of drink. Brands vary a little' : src;
+  const src = { 'uk-table': 'Official UK food composition table', dish: 'Typical value, worked out from a recipe or similar products', us: 'US Department of Agriculture. The UK version may differ', restaurant: 'Approximate. Chains change recipes, so check the menu if it matters', 'own-brand': 'Typical supermarket own-brand', online: 'Open Food Facts, a public database. Check against the pack', custom: 'Added by you', photo: 'Estimated from your photo', recipe: 'Worked out from the ingredients' }[f.src], source = f.group === 'DRINK' ? 'Typical for this kind of drink. Brands vary a little' : src;
   const rows: [string, number | null, string][] = [['Protein', n.protein, 'g'], ['Carbohydrate', n.carbs, 'g'], ['  of which sugars', n.sugars, 'g'], ['Fat', n.fat, 'g'], ['  of which saturates', n.sat, 'g'], ['Fibre', n.fibre, 'g'], ['Salt', n.salt, 'g'], ['Calcium', n.calcium, 'mg'], ['Iron', n.iron, 'mg'], ['Vitamin C', n.vitC, 'mg'], ['Vitamin D', n.vitD, 'µg']];
   return (
     <Page title={f.name} onBack={() => nav.goBack()} footer={<><Btn label={entryId ? 'Save' : template ? 'Add to meal' : `Add to ${meal}`} disabled={!ok} onPress={save} />{entryId && <Btn small kind="plain" icon={Trash2} label="Remove" onPress={() => { removeEntry(m0, entryId); nav.goBack(); }} />}</>}>

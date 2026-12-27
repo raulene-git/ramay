@@ -63,7 +63,7 @@ If Apple says the bundle identifier is taken, change `uk.ramay.app` in `app.json
 npm run check
 ```
 
-This type-checks the code and runs the 57 automated tests. Then try this by hand on the phone:
+This type-checks the code and runs the 67 automated tests. Then try this by hand on the phone:
 
 1. Open the app. It should go straight to the diary.
 2. Add a food by search, then scan a barcode.
@@ -81,7 +81,9 @@ This type-checks the code and runs the 57 automated tests. Then try this by hand
 | Supermarket products and prices | `src/data/products.ts` |
 | Planned meals | `src/data/recipes.ts` |
 | Drinks | `src/data/drinks.ts` |
-| What the photo food finder is told, and its model | `src/lib/photofood.ts`, `src/lib/vision.ts` |
+| The big product list (rebuild it) | `scripts/build_catalogue.py`, `src/lib/catalogue.ts` |
+| Romanian and world dishes, everyday foods | `scripts/dishes.py` |
+| What the photo food finder is told | `src/lib/photofood.ts`, `src/lib/vision.ts` |
 | Food filters (vegetarian, gluten free, low FODMAP and so on) | `src/lib/filters.ts` |
 | Name shown the first time it opens | `src/data/people.ts` |
 | Restaurant items | `src/data/restaurants.ts` |
@@ -103,8 +105,8 @@ This type-checks the code and runs the 57 automated tests. Then try this by hand
 
 ## Security
 
-- No server, accounts or tracking, and no keys in the code. For photo reading, each person can save their own Anthropic key on their phone. It's stored unencrypted, sent only to api.anthropic.com and left out of backups, so use a separate key with a low spending limit. Data stays on the device and is not encrypted by the app.
-- The site carries a content security policy: only its own files run, and it can only connect to Open Food Facts and Anthropic.
+- No server, accounts, tracking or keys. Food photos are read inside Claude with the person's own account and come back as a pasted code, which is checked like any outside data.
+- The site carries a content security policy: only its own files run, and it can only connect to Open Food Facts.
 - The barcode engine is served from this site, not from a CDN.
 - Backups are rebuilt field by field on restore (`src/lib/backup.ts`), so a tampered file can't add code or odd data.
 - Every app hosted at the same address (for example `yourname.github.io`) can read the others' saved data. For full separation, give Ramay an address of its own and build with `WEB_PATH=/`.
@@ -118,3 +120,7 @@ This type-checks the code and runs the 57 automated tests. Then try this by hand
 - Restaurant figures: public calorie listings, December 2026. Approximate.
 - Low FODMAP filter: diet sheets from Cambridge University Hospitals and Gloucestershire Hospitals NHS trusts.
 - Beers, ciders, spirits and some soft drinks: typical values for their strength or type.
+
+## Food data licences
+- `src/data/catalogue.json`: contains information from Open Food Facts, made available under the Open Database License (ODbL) 1.0, through github.com/TerjeRu/lethio-food-db. This file is shared under the same licence. Its American foods are from USDA FoodData Central (public domain), taken from the TempoLife Food Nutrition Dataset (tempolife.app, CC BY 4.0).
+- `src/data/ukfoods.json`: CoFID, Crown copyright, Open Government Licence v3.0.

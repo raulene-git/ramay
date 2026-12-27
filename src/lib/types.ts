@@ -7,12 +7,12 @@ export interface Nutrients {
   sat: number | null; fibre: number | null; salt: number | null;
   calcium: number | null; iron: number | null; vitC: number | null; vitD: number | null;
 }
-export type FoodSource = 'uk-table' | 'restaurant' | 'own-brand' | 'online' | 'custom' | 'recipe' | 'photo';
+export type FoodSource = 'uk-table' | 'restaurant' | 'own-brand' | 'online' | 'custom' | 'recipe' | 'photo' | 'dish' | 'us';
 export interface Food {
   id: string; name: string; brand?: string; src: FoodSource;
   basis: 'g' | 'portion'; n: Nutrients; servings: [string, number][]; extra?: string; staple?: boolean;
   /** drinks are measured in ml */ unit?: 'ml'; /** food group in the UK table */ group?: string;
-  /** labels recorded for a branded product */ labels?: string[]; /** restaurant items */ veg?: 'vegetarian' | 'vegan';
+  /** labels recorded for a branded product */ labels?: string[]; /** restaurant items and dishes */ veg?: 'vegetarian' | 'vegan' | 'fish';
 }
 export interface Entry { id: string; food: Food; amt: number }
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks';

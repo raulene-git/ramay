@@ -2,6 +2,7 @@ import raw from '../data/ukfoods.json';
 import { RESTAURANTS } from '../data/restaurants';
 import { DRINKS } from '../data/drinks';
 import { PRODUCTS, type Product } from '../data/products';
+import dishes from '../data/dishes.json';
 import type { Food, Nutrients } from './types';
 
 type Row = [string, string, (number | null)[], string, [string, number][]?, string?];
@@ -38,4 +39,11 @@ export const DRINK_FOODS: Food[] = DRINKS.map(([name, kcal, protein, carbs, suga
   n: { kcal, protein, carbs, sugars, fat, sat: null, fibre: 0, salt, ...blank },
 }));
 
-export const LOCAL_FOODS: Food[] = [...UK_FOODS, ...DRINK_FOODS, ...EXTRA_FOODS, ...RESTAURANT_FOODS];
+/** Romanian and world dishes worked out from recipes, and everyday foods from the middle value of real products. Made by scripts/build_catalogue.py. */
+const VEG = { v: 'vegetarian', vg: 'vegan', f: 'fish' } as const;
+export const DISH_FOODS: Food[] = (dishes as unknown as [string, string, string, string, number, number[]][]).map(([name, extra, veg, label, g, v]) => ({
+  id: 'dish:' + name, name, extra, src: 'dish', basis: 'g', n: toN(v), servings: [[label, g]], ...(veg ? { veg: VEG[veg as keyof typeof VEG] } : {}),
+  ...(/^(socata|kefir|oat milk|iced coffee|kombucha|bubble tea)/i.test(name) ? { unit: 'ml' as const } : {}),
+}));
+
+export const LOCAL_FOODS: Food[] = [...UK_FOODS, ...DISH_FOODS, ...DRINK_FOODS, ...EXTRA_FOODS, ...RESTAURANT_FOODS];

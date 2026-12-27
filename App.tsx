@@ -12,7 +12,7 @@ import React, { useEffect } from 'react';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AddScreen, FoodScreen, NewFoodScreen, ScanScreen, TemplateScreen } from './src/screens/add';
-import { PhotoScreen, PhotoSetupScreen } from './src/screens/photo';
+import { PhotoScreen } from './src/screens/photo';
 import { ProgressScreen } from './src/screens/progress';
 import { DietScreen, GoalScreen, Setup, TastesScreen } from './src/screens/setup';
 import { PlanScreen, PlannerScreen, RecipeScreen, ShopScreen } from './src/screens/shop';
@@ -40,7 +40,7 @@ function Main() {
     <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: t.bg, card: t.bg, text: t.ink, border: t.line, primary: t.accent } }} documentTitle={{ enabled: false }}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Tabs" component={Tabs} />
-        <Stack.Screen name="Add" component={AddScreen} /><Stack.Screen name="Food" component={FoodScreen} /><Stack.Screen name="NewFood" component={NewFoodScreen} /><Stack.Screen name="Photo" component={PhotoScreen} /><Stack.Screen name="PhotoSetup" component={PhotoSetupScreen} /><Stack.Screen name="Scan" component={ScanScreen} /><Stack.Screen name="Template" component={TemplateScreen} />
+        <Stack.Screen name="Add" component={AddScreen} /><Stack.Screen name="Food" component={FoodScreen} /><Stack.Screen name="NewFood" component={NewFoodScreen} /><Stack.Screen name="Photo" component={PhotoScreen} /><Stack.Screen name="Scan" component={ScanScreen} /><Stack.Screen name="Template" component={TemplateScreen} />
         <Stack.Screen name="Nutrients" component={NutrientsScreen} /><Stack.Screen name="Goal" component={GoalScreen} /><Stack.Screen name="Diet" component={DietScreen} /><Stack.Screen name="Tastes" component={TastesScreen} />
         <Stack.Screen name="Planner" component={PlannerScreen} /><Stack.Screen name="Plan" component={PlanScreen} /><Stack.Screen name="Recipe" component={RecipeScreen} /><Stack.Screen name="Setup" component={Setup} /><Stack.Screen name="About" component={AboutScreen} />
       </Stack.Navigator>

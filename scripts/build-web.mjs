@@ -33,9 +33,9 @@ writeFileSync(join(out, 'boot.js'), `if (self !== top) { document.documentElemen
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${base}/sw.js').catch(() => {}));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 `);
-/** Only our own code runs, and data can only go to Open Food Facts and, for photo reading, Anthropic. */
+/** Only our own code runs, and data can only go to Open Food Facts  */
 const CSP = ["default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "media-src 'self' blob:", "manifest-src 'self'", "worker-src 'self'",
-  "connect-src 'self' blob: https://search.openfoodfacts.org https://world.openfoodfacts.org https://api.anthropic.com", "base-uri 'none'", "form-action 'none'", "object-src 'none'", 'upgrade-insecure-requests'].join('; ');
+  "connect-src 'self' blob: https://search.openfoodfacts.org https://world.openfoodfacts.org", "base-uri 'none'", "form-action 'none'", "object-src 'none'", 'upgrade-insecure-requests'].join('; ');
 
 let html = readFileSync(join(out, 'index.html'), 'utf8');
 html = html.replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
@@ -46,7 +46,7 @@ writeFileSync(join(out, 'index.html'), html);
 
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const files = walk(out).map(p => p.slice(out.length)).filter(p => !/nojekyll|sw\.js|index\.html$/.test(p) && !/\/assets\/node_modules\/@react-navigation/.test(p));
-const version = createHash('sha256').update(files.join() + html).digest('hex').slice(0, 12);
+const version = files.reduce((h, f) => h.update(f).update(readFileSync(join(out, f))), createHash('sha256').update(html)).digest('hex').slice(0, 12);
 writeFileSync(join(out, 'sw.js'), `/* Keeps the app working with no signal. A new build gets a new version, so updates arrive on the next open. */
 const V='ramay-${version}',B='${base}',FILES=${JSON.stringify(['/', ...files])}.map(f=>B+f);
 addEventListener('install',e=>{skipWaiting();e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)))});

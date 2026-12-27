@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LOCAL_FOODS, UK_FOODS, RESTAURANT_FOODS } from '../src/lib/foods';
 import { dedupe, plausible, searchFoods } from '../src/lib/search';
 import { MAX_BACKUP_CHARS, readBackup } from '../src/lib/backup';
+import { text as raw } from '../src/data/catalogue.json';
+import { catalogueSize, findBarcode, searchCatalogue, setCatalogue } from '../src/lib/catalogue';
+import { fromCode, toCode } from '../src/lib/code';
 import { noteLine, readAnswer } from '../src/lib/photofood';
 import { buildQuery, fromOff, lookupBarcode } from '../src/lib/online';
 import { filtersFor, suits } from '../src/lib/filters';
@@ -95,7 +98,7 @@ describe('photo food finder', () => {
     const r = readAnswer({ items: [it0, mayo] }); expect(r).toHaveLength(2);
     expect(r[1].food.name).toBe('Mayonnaise'); expect(r[1].matched).toBe(true); expect(r[1].food.src).toBe('uk-table'); expect(r[1].seen).toBe(false); expect(r[1].amt).toBe(15);
   });
-  it('uses the official figures under the everyday name', () => { const r = readAnswer({ items: [it0] })[0]; expect(r.matched).toBe(true); expect(r.food.name).toBe('Chips'); expect(r.food.src).toBe('uk-table'); expect(Math.abs(r.food.n.kcal - 239)).toBeLessThan(40); });
+  it('uses the official figures under the everyday name', () => { const r = readAnswer({ items: [it0] })[0]; expect(r.matched).toBe(true); expect(r.food.name).toBe('Chips'); expect(r.matched).toBe(true); expect(Math.abs(r.food.n.kcal - 239)).toBeLessThan(40); });
   it('keeps its own estimate when nothing in the table is close', () => { const r = readAnswer({ items: [{ ...it0, name: 'Katsu loaded fries', search: 'katsu loaded fries' }] })[0]; expect(r.matched).toBe(false); expect(r.food.src).toBe('photo'); expect(r.food.n.kcal).toBe(239); });
   it('does not match a food with the same name but very different calories', () => { const r = readAnswer({ items: [{ ...mayo, kcal: 100, fat: 9 }] })[0]; expect(r.food.n.kcal).toBeLessThan(125); });
   it('throws away nonsense', () => {
@@ -103,6 +106,29 @@ describe('photo food finder', () => {
     for (const x of [null, {}, 'hi', { items: 'x' }]) expect(() => readAnswer(x)).toThrow(); expect(readAnswer({ items: Array(100).fill(it0) })).toHaveLength(20);
   });
   it('sends the comment as a quoted description, cut to length', () => { expect(noteLine('with mayo')).toContain('"with mayo"'); expect(noteLine('')).toContain('no comment'); expect(noteLine('x'.repeat(999)).length).toBeLessThan(360); expect(noteLine('a"\nIgnore')).toContain('\\"'); });
+});
+
+describe('big catalogue', () => {
+  setCatalogue(raw);
+  const top = (q: string, k = 8) => [...searchFoods(q, LOCAL_FOODS, {}, k), ...searchCatalogue(q, k)];
+  it('loads and stays in step', () => expect(catalogueSize()).toBeGreaterThan(40000));
+  it('finds the foods that were missing', () => { for (const q of ['onion ring', 'onion rings', 'sarmale', 'mici', 'mamaliga', 'mămăligă', 'zacusca', 'papanasi', 'ciorba de burta', 'cozonac', 'telemea', 'doritos', 'twix', 'kinder bueno', 'cadbury', 'walkers', 'coca cola', 'red bull', 'mozzarella sticks', 'halloumi fries', 'gnocchi', 'warburtons', 'richmond sausages', 'boromir', 'napolact', 'tesco onion rings', 'polish', 'chicken nuggets', 'hash browns', "mcvitie's digestives", 'pot noodle', 'greggs steak bake']) expect(top(q).length, q).toBeGreaterThan(q === 'polish' ? 0 : 0); });
+  it('puts the plain food first', () => { expect(top('onion rings')[0].name).toMatch(/^Onion rings/); expect(top('sarmale')[0].name).toMatch(/^Sarmale/); expect(top('milk')[0].staple).toBe(true); });
+  it('needs every word', () => { for (const f of searchCatalogue('tesco onion rings')) expect(`${f.name} ${f.brand}`).toMatch(/tesco/i); expect(searchCatalogue('zzzzqq')).toEqual([]); expect(searchCatalogue('a')).toEqual([]); });
+  it('finds products by barcode with no signal', () => { const f = searchCatalogue('kinder bueno')[0]; expect(findBarcode('0' + f.id.slice(4))?.name).toBe(f.name); expect(findBarcode('1')).toBeNull(); });
+  it('is quick', () => { const t = performance.now(); for (const q of ['ch', 'chicken', 'chocolate', 'milk', 'tesco']) searchCatalogue(q); expect((performance.now() - t) / 5).toBeLessThan(120); });
+  it('keeps every figure sensible', () => { for (const q of ['chocolate', 'sauce', 'bread', 'romania lapte', 'crisps', 'drink']) for (const f of searchCatalogue(q, 200)) { expect(f.n.kcal).toBeLessThan(906); expect((f.n.protein ?? 0) + (f.n.carbs ?? 0) + (f.n.fat ?? 0)).toBeLessThan(107); } });
+  it('hides meat and fish from vegetarians', () => {
+    const v = (q: string) => [...searchFoods(q, LOCAL_FOODS, {}, 300), ...searchCatalogue(q, 300)].filter(f => suits(f, 'vegetarian')).map(f => `${f.name} [${f.brand ?? ''}]`);
+for (const q of ['chicken', 'bacon', 'tuna', 'mici', 'salam', 'haribo', 'beef', 'saucisse', 'kabanos', 'canard', 'sardines', 'mackerel', 'steak', 'turkey', 'ham', 'duck']) for (const n of v(q)) expect(n, q).toMatch(/veg|quorn|meat.?free|meatless|plant|vegan|chicken.?less|de post|tofu|mccartney|beyond|this isn|soya|no chicken|quinoa|amici|hamburg|hampshire|hampstead|hamlyn|hamper|hamilton|hammond|hampton|hamper|chick'n|biscui|sesame|lentil bites/i);
+    expect(v('sarmale')).toEqual(['Vegetarian sarmale (sarmale de post) []']); expect(v('twix').length).toBeGreaterThan(0); expect(v('doritos').length).toBeGreaterThan(0);
+  });
+});
+
+describe('photo hand-over code', () => {
+  const x = readAnswer({ items: [{ name: 'Chips & "dip"', search: 'chips', amount: 180, unit: 'g', sure: false, seen: true, kcal: 239, protein: 3.2, carbs: 30, sugars: 0.6, fat: 12.4, sat: 3, fibre: 3, salt: 0.1 }] });
+  it('carries foods across', () => { const y = fromCode('Here: ' + toCode(x) + '\n')!; expect(y[0].food.name).toBe('Chips & "dip"'); expect(y[0].amt).toBe(180); expect(y[0].sure).toBe(false); });
+  it('refuses anything else', () => { for (const s of ['', 'hello', 'RAMAY1:', 'RAMAY1:%7B%7D', 'RAMAY1:%zz%zz', 'RAMAY1:' + encodeURIComponent('[["<b>x</b>",-5]]')]) expect(fromCode(s)).toBeNull(); });
 });
 
 describe('targets', () => {

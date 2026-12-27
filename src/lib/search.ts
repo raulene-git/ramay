@@ -45,6 +45,8 @@ export function searchFoods(query: string, foods: Food[], uses: Record<string, n
     s -= Math.min(name.length, 14) * 0.5;                    // shorter names are usually the plain version
     if (f.staple) s += 8;
     if (f.src === 'custom') s += 5;
+    if (f.src === 'dish') s += 5;
+    if (f.src === 'us') s -= 6;
     s += Math.min(uses[f.id] ?? 0, 8) * 2;                   // things you eat often come first
     hits.push({ f, s });
   }

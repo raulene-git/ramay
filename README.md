@@ -63,7 +63,7 @@ If Apple says the bundle identifier is taken, change `uk.ramay.app` in `app.json
 npm run check
 ```
 
-This type-checks the code and runs the 46 automated tests. Then try this by hand on the phone:
+This type-checks the code and runs the 51 automated tests. Then try this by hand on the phone:
 
 1. Open the app. It should go straight to the diary.
 2. Add a food by search, then scan a barcode.
@@ -99,6 +99,15 @@ This type-checks the code and runs the 46 automated tests. Then try this by hand
 - Open Food Facts asks apps to identify themselves. Before sharing the app, put your email in `HEADERS` in `src/lib/online.ts`.
 
 - Food filters only show clear matches, and branded products depend on the labels recorded for them. They don't replace reading the pack for an allergy or coeliac disease.
+
+## Security
+
+- No server, accounts, keys or tracking. Data stays on the device and is not encrypted by the app.
+- The site carries a content security policy: only its own files run, and it can only connect to Open Food Facts.
+- The barcode engine is served from this site, not from a CDN.
+- Backups are rebuilt field by field on restore (`src/lib/backup.ts`), so a tampered file can't add code or odd data.
+- Every app hosted at the same address (for example `yourname.github.io`) can read the others' saved data. For full separation, give Ramay an address of its own and build with `WEB_PATH=/`.
+- `npm audit` currently lists issues in `css-select`, `css-what`, `domutils` and `minimatch`. They belong to unused SVG styling and to build tools, and aren't in the website. Recheck after updating Expo.
 
 ## Sources
 

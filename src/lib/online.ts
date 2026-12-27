@@ -1,5 +1,6 @@
 import { WEB } from './platform';
 import type { Food } from './types';
+import { cleanText } from './backup';
 import { plausible, words } from './search';
 
 /**
@@ -25,17 +26,18 @@ export function fromOff(p: any): Food | null {
   // Entries list energy twice, in kcal and kJ. If the two disagree badly, one is a typo, so skip it.
   const kj = n(m['energy-kj_100g']);
   if (kcal != null && kj != null && Math.abs(kj / 4.184 - kcal) > Math.max(15, kcal * 0.2)) return null;
-  const name = String(p?.product_name ?? '').trim();
+  const name = cleanText(String(p?.product_name ?? ''), 120);
   if (!name || kcal == null) return null;
   const rawBrand = Array.isArray(p.brands) ? p.brands[0] : String(p.brands ?? '').split(',')[0];
-  let brand = String(rawBrand ?? '').replace(/^[a-z]{2}:/, '').replace(/-s$/, "'s").replace(/-/g, ' ').trim();
+  let brand = String(rawBrand ?? '').replace(/^[a-z]{2}:/, '').replace(/-s$/, "'s").replace(/-/g, ' ');
+  brand = cleanText(brand, 60);
   if (brand && brand === brand.toLowerCase()) brand = brand.replace(/(^|\s)[a-z]/g, c => c.toUpperCase());
   const q = n(p.serving_quantity);
-  const servings: [string, number][] = q && q > 0 && q !== 100 ? [[String(p.serving_size ?? `${q}g`).slice(0, 28), q]] : [];
+  const servings: [string, number][] = q && q > 0 && q <= 5000 && q !== 100 ? [[cleanText(String(p.serving_size ?? `${q}g`), 28), q]] : [];
   const list = (v: any): string[] => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []), all = [...list(p.labels), ...list(p.labels_tags), ...list(p.categories), ...list(p.categories_tags), ...list(p.ingredients_analysis_tags)];
   const labels = [...new Set(all)].filter(x => KEEP.test(x)), ml = labels.includes('en:beverages') && !/powder/i.test(name);
   const f: Food = {
-    ...(labels.length ? { labels } : {}), ...(ml ? { unit: 'ml' as const } : {}), id: 'off:' + p.code, name: name[0].toUpperCase() + name.slice(1), brand: brand || undefined, src: 'online', basis: 'g', servings,
+    ...(labels.length ? { labels } : {}), ...(ml ? { unit: 'ml' as const } : {}), id: 'off:' + String(p.code ?? '').replace(/\D/g, '').slice(0, 14), name: name[0].toUpperCase() + name.slice(1), brand: brand || undefined, src: 'online', basis: 'g', servings,
     n: {
       kcal, protein: n(m.proteins_100g), carbs: n(m.carbohydrates_100g), sugars: n(m.sugars_100g), fat: n(m.fat_100g),
       sat: n(m['saturated-fat_100g']), fibre: n(m.fiber_100g), salt: n(m.salt_100g), calcium: null, iron: null, vitC: null, vitD: null,
@@ -44,7 +46,8 @@ export function fromOff(p: any): Food | null {
   return f;
 }
 
-export function buildQuery(text: string): string {
+export function buildQuery(input: string): string {
+  const text = input.slice(0, 80);
   const clean = text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9% ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const brand = BRANDS.find(b => ` ${clean} `.includes(` ${b} `));
   const rest = brand ? clean.replace(brand, '').replace(/\s+/g, ' ').trim() : clean;
@@ -55,7 +58,7 @@ export function buildQuery(text: string): string {
 async function getJson(url: string) {
   const stop = new AbortController(); const t = setTimeout(() => stop.abort(), 12000);
   try {
-    const res = await fetch(url, { headers: HEADERS, signal: stop.signal });
+    const res = await fetch(url, { headers: HEADERS, signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
@@ -73,6 +76,7 @@ export async function searchOnline(text: string): Promise<Food[]> {
   return ((data?.hits ?? []) as any[]).map(fromOff).filter((f): f is Food => !!f && plausible(f));
 }
 export async function lookupBarcode(code: string): Promise<Food | null> {
+  if (!/^\d{8,14}$/.test(code)) return null;                                // QR codes and other text never leave the phone
   const data = await getJson(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`);
   return data?.product ? fromOff({ ...data.product, code }) : null;
 }

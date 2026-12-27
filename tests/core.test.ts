@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LOCAL_FOODS, UK_FOODS, RESTAURANT_FOODS } from '../src/lib/foods';
 import { dedupe, plausible, searchFoods } from '../src/lib/search';
-import { buildQuery, fromOff } from '../src/lib/online';
+import { MAX_BACKUP_CHARS, readBackup } from '../src/lib/backup';
+import { buildQuery, fromOff, lookupBarcode } from '../src/lib/online';
 import { filtersFor, suits } from '../src/lib/filters';
 import { bmi, bmr, dayKey, minKcal, shiftDay, targetsFor, kgToStLb } from '../src/lib/nutrition';
 import { blockedTags, buildShop, compareStores, dayNutrients, eligible, makePlan, mergeDiets, priceOf, recommendShop, swapsFor, RECIPE_BY_ID } from '../src/lib/planner';
@@ -66,6 +67,24 @@ describe('filters', () => {
   it('vegan and dairy free', () => { check('vegan', ['Tofu', 'Banana', 'Olive oil', 'Oat milk, barista'], ['Egg', 'Whole milk', 'Honey', 'Butter', 'Milk chocolate']); check('dairy-free', ['Oat milk, barista', 'Soya milk, unsweetened', 'Egg'], ['Butter', 'Latte or cappuccino', 'Greek style yogurt']); });
   it('starts from what each person eats', () => { expect(filtersFor({ ...any, style: 'vegetarian' })).toEqual(['vegetarian']); expect(filtersFor({ ...any, avoid: ['gluten', 'fodmap'] })).toEqual(['gluten-free', 'low-fodmap']); expect(filtersFor(any)).toEqual([]); });
   it('only trusts labels on branded products', () => { const f = fromOff({ code: '1', product_name: 'Bean burger', nutriments: { 'energy-kcal_100g': 200 }, labels: ['en:vegetarian', 'en:sugar-free-ish'] })!; expect(f.labels).toEqual(['en:vegetarian']); expect(suits(f, 'vegetarian')).toBe(true); expect(suits(f, 'gluten-free')).toBe(false); });
+});
+
+describe('security', () => {
+  const body = { sex: 'male', age: 30, heightCm: 180, weightKg: 80, activity: 'light', goal: 'bulk', pace: 'gentle' }, wrap = (data: any) => JSON.stringify({ app: 'ramay', data: { body, ...data } });
+  const egg = { id: 'uk:1', name: 'Egg', src: 'uk-table', basis: 'g', n: { kcal: 131, protein: 12.6 }, servings: [['Medium egg', 50]] };
+  it('restores a real backup in full', () => {
+    const r = readBackup(wrap({ diet: { style: 'vegetarian', avoid: ['fodmap'], loved: ['eggs'], never: [] }, diary: { '2026-12-27': { breakfast: [{ id: 'a', food: egg, amt: 100 }], lunch: [], dinner: [], snacks: [], water: 0, ml: 750 } }, weights: [{ date: '2026-12-27', kg: 80 }], templates: [{ id: 't', name: 'Eggs', meal: 'breakfast', entries: [{ id: 'b', food: egg, amt: 50 }], uses: 2 }], uses: { 'uk:1': 3 } }))!;
+    expect(r.diary['2026-12-27'].breakfast[0].food.name).toBe('Egg'); expect(r.diary['2026-12-27'].ml).toBe(750); expect(r.diet.avoid).toEqual(['fodmap']); expect(r.templates[0].uses).toBe(2); expect(r.uses['uk:1']).toBe(3);
+  });
+  it('rejects files that are not backups', () => { for (const x of ['', 'null', '[]', '{}', '{"app":"ramay"}', '{"app":"other","data":{}}', '<html>', wrap({ body: { ...body, weightKg: 1e9 } }), ' '.repeat(MAX_BACKUP_CHARS + 1)]) expect(readBackup(x)).toBeNull(); });
+  it('drops hostile or broken content and keeps the rest', () => {
+    const r = readBackup(`{"app":"ramay","data":{"body":${JSON.stringify(body)},"__proto__":{"bad":1},"photos":[{"id":"1","src":"../../Library/x"}],"uses":{"__proto__":5,"ok":1},"diet":{"style":"<b>","avoid":["nope"],"never":["__proto__","eggs"]},
+      "diary":{"__proto__":{"water":1},"../x":{},"2026-12-27":{"water":-5,"breakfast":[{"amt":"9","food":{}},{"amt":10,"food":{"name":"A\\u202eB\\u0000${'x'.repeat(500)}","n":{"kcal":100,"protein":"<script>"},"servings":"no","labels":["javascript:1"]}}],"lunch":"no"}},"weights":[{"date":"soon","kg":80}]}}`)!;
+    expect(({} as any).bad).toBeUndefined(); expect((r as any).photos).toBeUndefined(); expect((r as any).bad).toBeUndefined(); expect(r.uses).toEqual({ ok: 1 }); expect(r.diet).toEqual({ style: 'everything', avoid: [], loved: [], never: ['eggs'] });
+    expect(Object.keys(r.diary)).toEqual(['2026-12-27']); const b = r.diary['2026-12-27'].breakfast; expect(b).toHaveLength(1); expect(b[0].food.name.startsWith('A B x')).toBe(true); expect(b[0].food.name.length).toBeLessThanOrEqual(120); expect(b[0].food.n.protein).toBeNull(); expect(b[0].food.labels).toBeUndefined(); expect(r.weights).toEqual([]);
+  });
+  it('never sends anything but a real barcode', async () => { const old = globalThis.fetch; let calls = 0; globalThis.fetch = (async () => { calls++; throw new Error('called'); }) as any; for (const x of ['https://evil.example', '../../x', '123', "1' OR 1"]) expect(await lookupBarcode(x)).toBeNull(); expect(calls).toBe(0); globalThis.fetch = old; });
+  it('cleans names from the public database', () => { const f = fromOff({ code: '12/../3', product_name: 'Be\u202eans\n<img src=x>', nutriments: { 'energy-kcal_100g': 80 } })!; expect(f.id).toBe('off:123'); expect(f.name).toBe('Be ans <img src=x>'); expect(buildQuery('a"b OR c:d*' + 'x'.repeat(500)).length).toBeLessThan(130); });
 });
 
 describe('targets', () => {

@@ -64,7 +64,7 @@ export function AddScreen() {
     <Page title={template ? 'Add to your meal' : 'Add food'} close onBack={() => nav.goBack()}
       right={!PREVIEW && <IconBtn icon={ScanBarcode} label="Scan a barcode" onPress={() => nav.navigate('Scan', { meal, template })} />}
       footer={template ? <Btn label="Done" onPress={() => nav.goBack()} /> : undefined}>
-      <Field value={q} onChangeText={v => { setQ(v); setErr(''); }} placeholder={tab === 'out' ? 'Chain or dish' : showMeals ? 'Find a saved meal' : 'Search foods, brands, restaurants'} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => tab === 'all' && void go()} accessibilityLabel="Search foods" />
+      <Field value={q} onChangeText={v => { setQ(v); setErr(''); }} placeholder={tab === 'out' ? 'Chain or dish' : showMeals ? 'Find a saved meal' : 'Search foods, brands, restaurants'} autoCorrect={false} maxLength={80} returnKeyType="search" onSubmitEditing={() => tab === 'all' && void go()} accessibilityLabel="Search foods" />
       {!template && <Wrap>{MEALS.map(m => <Chip key={m} label={mealName(m)} on={m === meal} onPress={() => setMeal(m)} />)}</Wrap>}
       <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: t.line }}>
         {([['all', 'Everything'], ...(template ? [] : [['meals', 'My meals']]), ['out', 'Eating out']] as [Tab, string][]).map(([k, label]) => (

@@ -44,3 +44,13 @@ dist-web/
 preview/
 cofid.xlsx
 .env
+
+# never publish personal data or keys
+ramay-*.json
+larder-*.json
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+.env*

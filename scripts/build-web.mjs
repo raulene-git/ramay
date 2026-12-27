@@ -7,7 +7,8 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFi
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-const base = process.env.WEB_PATH ?? '/ramay', out = 'docs';
+/** Use WEB_PATH=/ when the app has an address of its own. */
+const base = (process.env.WEB_PATH ?? '/ramay').replace(/\/+$/, ''), out = 'docs';
 rmSync(out, { recursive: true, force: true });
 execSync(`npx expo export --platform web --output-dir ${out}`, { stdio: 'inherit', env: { ...process.env, WEB_PATH: base } });
 writeFileSync(join(out, '.nojekyll'), '');                                  // GitHub Pages skips folders starting with _ without this
@@ -20,10 +21,27 @@ writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
   icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
 }, null, 1));
 
+/* The barcode reader's engine normally downloads from a public CDN at run time. Ship our own copy instead. */
+const zx = 'node_modules/zxing-wasm', zv = JSON.parse(readFileSync(join(zx, 'package.json'), 'utf8')).version, js = join(out, '_expo/static/js/web');
+cpSync(join(zx, 'dist/reader/zxing_reader.wasm'), join(out, 'zxing/zxing_reader.wasm'), { recursive: true });
+let swapped = 0;
+for (const f of readdirSync(js)) { const p = join(js, f), src = readFileSync(p, 'utf8'), fixed = src.replaceAll('https://fastly.jsdelivr.net/npm/zxing-wasm@' + zv + '/dist/${r[1]}/', base + '/zxing/'); if (fixed !== src) { swapped++; writeFileSync(p, fixed); } }
+if (!swapped) throw new Error('Barcode engine address not found. Check the camera library after updating it.');
+
+/* Start-up script in its own file, so the security policy can refuse every inline script. */
+writeFileSync(join(out, 'boot.js'), `if (self !== top) { document.documentElement.innerHTML = ''; throw new Error('Ramay does not run inside other pages'); }
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${base}/sw.js').catch(() => {}));
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+`);
+/** Only our own code runs, and data can only go to Open Food Facts. */
+const CSP = ["default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "media-src 'self' blob:", "manifest-src 'self'", "worker-src 'self'",
+  "connect-src 'self' blob: https://search.openfoodfacts.org https://world.openfoodfacts.org", "base-uri 'none'", "form-action 'none'", "object-src 'none'", 'upgrade-insecure-requests'].join('; ');
+
 let html = readFileSync(join(out, 'index.html'), 'utf8');
 html = html.replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
   .replace('</head>', `<link rel="manifest" href="${base}/manifest.webmanifest"><link rel="apple-touch-icon" href="${base}/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Ramay"><meta name="theme-color" content="#F4F9F1"><meta name="robots" content="noindex"><style>html,body{background:#FCFDFB;overscroll-behavior:none}#root{max-width:520px;margin:0 auto;position:relative;overflow:hidden}</style></head>`)
-  .replace('</body>', `<script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('${base}/sw.js').catch(function(){})});if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){})</script></body>`);
+  .replace(/(<meta charset[^>]*>)/, `$1<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer"><script src="${base}/boot.js"></script>`);
+if (/<script(?![^>]*\ssrc=)/.test(html)) throw new Error('Inline script found: the security policy would block it.');
 writeFileSync(join(out, 'index.html'), html);
 
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });

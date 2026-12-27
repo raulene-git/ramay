@@ -152,7 +152,7 @@ export function Line({ children, onPress, label, style }: Kids & { onPress?: () 
 
 /** A link to a website. */
 export function Ext({ label, url }: { label: string; url: string }) {
-  const t = useTheme(), web = Platform.OS === 'web' ? ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener' } } as object) : { onPress: () => { void Linking.openURL(url).catch(() => {}); } };
+  const t = useTheme(), web = Platform.OS === 'web' ? ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as object) : { onPress: () => { void Linking.openURL(url).catch(() => {}); } };
   return <Text accessibilityRole="link" {...web} style={{ fontFamily: F.bold, fontSize: 16, lineHeight: 22, color: t.accent, paddingVertical: 11, textDecorationLine: 'none' }}>{label}</Text>;
 }
 

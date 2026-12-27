@@ -7,9 +7,10 @@ import { Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRICE_DATE } from '../data/products';
 import { GOALS, dayKey, showWeight, targetsOr } from '../lib/nutrition';
+import { MAX_BACKUP_CHARS, readBackup } from '../lib/backup';
 import { EMBEDDED } from '../lib/platform';
 import { deletePhoto } from '../lib/photos';
-import { useAccount, useApp, useData, type AccountData } from '../store/app';
+import { useAccount, useApp, useData } from '../store/app';
 import { Btn, Ext, Field, H, Line, Page, T, Toggle } from '../ui/kit';
 import { useNav, type Screens } from '../ui/nav';
 import { PAD, useTheme } from '../ui/theme';
@@ -39,9 +40,10 @@ export function YouScreen() {
   const restore = async () => {
     try {
       const r = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true }); if (r.canceled) return;
-      const j = JSON.parse(web ? await (await fetch(r.assets[0].uri)).text() : await new File(r.assets[0].uri).text()) as { app?: string; data?: AccountData };
-      if (!['ramay', 'larder'].includes(j.app ?? '') || !j.data?.diary || !j.data.body) return say("That isn't a Ramay backup.");
-      ask({ title: 'Replace what is here?', body: `This swaps ${a.name}'s diary, goal and weights for the ones in the backup. Photos on this phone stay.`, yes: 'Restore backup', run: () => { const s = useApp.getState(); s.patch({ ...j.data!, photos: data.photos }); s.setBody(j.data!.body!); say('Backup restored'); } });
+      if ((r.assets[0].size ?? 0) > MAX_BACKUP_CHARS) return say('That file is too big to be a Ramay backup.');
+      const clean = readBackup(web ? await (await fetch(r.assets[0].uri)).text() : await new File(r.assets[0].uri).text());
+      if (!clean) return say("That isn't a Ramay backup.");
+      ask({ title: 'Replace what is here?', body: `This swaps ${a.name}'s diary, goal and weights for the ones in the backup. Photos on this phone stay.`, yes: 'Restore backup', run: () => { const s = useApp.getState(); s.patch(clean); s.setBody(clean.body!); say('Backup restored'); } });
     } catch { say("That file couldn't be read."); }
   };
   return <ScrollView style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ paddingTop: i.top + 18, paddingHorizontal: PAD, paddingBottom: 40, gap: 22 }}>
@@ -76,6 +78,7 @@ export function AboutScreen() {
     <H size={19}>Food filters</H><T>Everyday foods are sorted by what they are, and branded ones by the labels recorded for them. Only clear matches are shown, so some suitable foods will be missing. Low FODMAP follows the diet sheets of Cambridge University Hospitals and Gloucestershire Hospitals NHS trusts, and is meant as a short trial with a dietitian.</T>
     <H size={19}>Prices</H><T>{`Supermarkets don't offer a public price feed. Built-in prices are a snapshot: Aldi, Tesco and Asda own-brand prices published by Pennypea on ${day} where available, and estimates (marked est.) for the rest. Your own prices always win.`}</T>
     <H size={19}>Targets</H><T>Daily calories use the Mifflin-St Jeor formula and your activity level. Ramay never sets a target below 1,500 kcal for men or 1,200 for women, and won't set weight loss below a healthy BMI. It's general guidance, not medical advice.</T>
+    <H size={19}>Privacy</H><T>There are no accounts, adverts or tracking. Your diary, weight and photos stay on this phone. Only what you type into the brand search, or a barcode you scan, is sent to Open Food Facts to look it up. Backups are ordinary unlocked files, so keep them somewhere private.</T>
     <H size={19}>If food or weight is on your mind</H><T>Tracking isn't right for everyone, and it's fine to stop. If it's starting to feel like pressure, these are good places to talk.</T>
     <View>{link('Beat, the UK eating disorder charity', 'https://www.beateatingdisorders.org.uk')}{link('NHS mental health help', 'https://www.nhs.uk/mental-health/')}</View>
   </Page>;

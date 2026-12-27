@@ -1,0 +1,26 @@
+/** Imported one by one so the app doesn't carry thousands of unused icons. */
+export type { LucideIcon } from 'lucide-react-native';
+export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
+export { default as Camera } from 'lucide-react-native/icons/camera';
+export { default as Check } from 'lucide-react-native/icons/check';
+export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
+export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
+export { default as CircleUserRound } from 'lucide-react-native/icons/circle-user-round';
+export { default as Copy } from 'lucide-react-native/icons/copy';
+export { default as Delete } from 'lucide-react-native/icons/delete';
+export { default as GlassWater } from 'lucide-react-native/icons/glass-water';
+export { default as ImagePlus } from 'lucide-react-native/icons/image-plus';
+export { default as Minus } from 'lucide-react-native/icons/minus';
+export { default as NotebookPen } from 'lucide-react-native/icons/notebook-pen';
+export { default as Pencil } from 'lucide-react-native/icons/pencil';
+export { default as Plus } from 'lucide-react-native/icons/plus';
+export { default as RefreshCw } from 'lucide-react-native/icons/refresh-cw';
+export { default as Save } from 'lucide-react-native/icons/save';
+export { default as ScanBarcode } from 'lucide-react-native/icons/scan-barcode';
+export { default as Search } from 'lucide-react-native/icons/search';
+export { default as Share2 } from 'lucide-react-native/icons/share-2';
+export { default as ShoppingBasket } from 'lucide-react-native/icons/shopping-basket';
+export { default as Trash2 } from 'lucide-react-native/icons/trash-2';
+export { default as TrendingUp } from 'lucide-react-native/icons/trending-up';
+export { default as X } from 'lucide-react-native/icons/x';
+export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal';

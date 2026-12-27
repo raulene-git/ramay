@@ -1,0 +1,144 @@
+# code|Friendly name|servings (label=grams)|extra search words
+# The code points at the official UK food table (CoFID). Edit freely, then run: npm run data
+12-937|Egg|Medium egg=50;Large egg=57;Two medium=100|eggs raw
+18-323|Chicken breast, grilled|Small breast=100;Medium breast=130;Large breast=170|cooked chicken
+18-290|Chicken breast, raw|Medium breast=160;Large breast=200|fillet uncooked
+18-289|Chicken thigh, skinless, raw|One thigh=80;Two thighs=160|boneless
+18-508|Beef mince, 5% fat, raw|Portion=125;Half pack=250|lean minced beef
+18-469|Beef mince, 20% fat, raw|Portion=125|minced beef
+18-043|Rump steak, lean, raw|8oz steak=227;Small steak=170|beef
+18-065|Sirloin steak, raw|8oz steak=227;Small steak=170|beef
+18-267|Pork mince, raw|Portion=125|minced pork
+18-349|Turkey breast, raw|Portion=125|turkey
+19-510|Pork sausage, raw|One sausage=57;Two sausages=114|bangers
+19-509|Pork sausage, grilled|One sausage=45;Two sausages=90|bangers cooked
+19-500|Back bacon, grilled|One rasher=25;Two rashers=50|bacon cooked
+19-497|Back bacon, raw|One rasher=35;Two rashers=70|bacon
+19-496|Ham, sliced|One slice=20;Two slices=40|cooked ham sandwich
+16-356|Salmon fillet, raw|One fillet=120|fish
+16-372|Cod fillet, raw|One fillet=125|fish white
+16-375|Haddock fillet, raw|One fillet=125|fish white
+16-416|Tuna in brine, drained|One tin=102;Half tin=51|tinned canned
+16-388|King prawns, cooked|Handful=80;Pack=150|shrimp
+16-414|Smoked mackerel|One fillet=75|fish
+16-405|Fish fingers, grilled|One finger=25;Three fingers=75|cod
+12-596|Whole milk|On cereal=125;Splash in tea=30;Glass=200|blue milk
+12-313|Semi-skimmed milk|On cereal=125;Splash in tea=30;Glass=200|green milk
+12-524|Soya milk, unsweetened|On cereal=125;Splash in tea=30;Glass=200|soy
+12-555|Greek style yogurt|Small bowl=150;Dollop=45|greek yoghurt
+12-379|Low fat natural yogurt|Small bowl=150|plain yoghurt
+12-174|Quark|Portion=125;Tub=250|high protein soft cheese
+12-346|Cheddar cheese|Matchbox=30;Slice=20|mature
+12-548|Cheddar, 30% less fat|Matchbox=30;Slice=20|light cheese
+12-550|Cottage cheese, low fat|Half tub=150;Tub=300|
+12-360|Mozzarella|Half ball=62;Ball=125|
+12-525|Feta|Portion=30;Quarter block=50|salad cheese
+12-496|Halloumi|Slice=30;Quarter block=56|grilling cheese
+12-526|Parmesan|Tablespoon grated=10|
+12-541|Soft cheese, light|Tablespoon=30|philadelphia cream cheese
+12-551|Soft cheese, full fat|Tablespoon=30|philadelphia cream cheese
+17-685|Butter|Teaspoon=5;Spread on toast=10|
+17-038|Olive oil|Teaspoon=4.5;Tablespoon=13.5|
+17-686|Vegetable oil|Teaspoon=4.5;Tablespoon=13.5|sunflower rapeseed
+11-857|Basmati rice, dry|Portion=75|white rice uncooked
+11-861|Long grain rice, dry|Portion=75|white rice uncooked
+11-716|Pasta, dry|Portion=75;Big portion=100|penne spaghetti fusilli uncooked
+11-719|Egg noodles, dry|One nest=60|uncooked
+11-901|Couscous, dry|Portion=60|uncooked
+14-843|Quinoa, dry|Portion=60|uncooked
+11-980|White bread, sliced|Medium slice=36;Two slices=72;Thick slice=44|toast
+11-981|Wholemeal bread|Medium slice=36;Two slices=72;Thick slice=44|brown toast
+11-925|Tortilla wrap|One wrap=62|wrap fajita
+11-974|Pitta bread|One pitta=60|pita
+11-970|Bagel|One bagel=85|
+11-989|Crumpet, toasted|One crumpet=50;Two crumpets=100|
+11-973|Naan bread|One naan=130;Half naan=65|
+11-788|Porridge oats, dry|Portion=40;Big portion=60|oatmeal
+11-773|Weetabix type wheat biscuits|Two biscuits=38;Three biscuits=57|wheat biscuits cereal
+11-780|Muesli|Portion=45|cereal
+11-939|Granola with nuts|Portion=45|crunchy cereal
+13-489|Potatoes, raw|Medium potato=175;Portion=250|spuds
+13-463|Sweet potato, raw|Medium=200|
+13-487|Oven chips, baked|Portion=135|fries
+13-614|Chip shop chips|Small=250;Medium=350|takeaway fries
+13-532|Baked beans|Half tin=205;Small portion=135|heinz
+13-670|Chickpeas, tinned|Half tin=120|
+13-660|Kidney beans, tinned|Half tin=120|
+13-559|Butter beans, tinned|Half tin=120|
+13-657|Red lentils, dry|Portion=60|
+13-502|Broccoli|Portion=80|
+13-496|Carrots|One carrot=80|
+13-499|Onion|One onion=150;Half onion=75|
+13-318|Pepper, green|One pepper=160;Half pepper=80|capsicum
+13-519|Cherry tomatoes|Seven tomatoes=80|
+13-517|Tomato|One tomato=85|
+13-530|Chopped tomatoes, tinned|Half tin=200;Tin=400|
+13-521|Spinach, raw|Handful=40;Portion=80|
+13-520|Lettuce|Portion=80|salad
+13-523|Cucumber|5cm piece=80|
+13-505|Mushrooms|Portion=80|
+13-627|Courgette|One courgette=200|
+13-527|Peas, frozen|Portion=80|
+13-529|Sweetcorn, tinned|Portion=80|
+13-543|Mixed vegetables, frozen|Portion=80|
+13-512|Cauliflower|Portion=80|
+13-514|Green beans|Portion=80|
+14-386|Avocado|Half avocado=75;Whole avocado=150|avo
+14-318|Banana|Medium=100;Small=80;Large=120|
+14-319|Apple|Medium apple=130|
+14-327|Orange|Medium orange=140|
+14-350|Grapes|Handful=80|
+14-324|Strawberries|Seven=80|
+14-325|Blueberries|Handful=80|
+14-375|Raspberries|Handful=80|
+14-892|Peanut butter|Teaspoon=10;Tablespoon=20|
+14-896|Almonds|Handful=30|nuts
+14-811|Cashews|Handful=30|nuts
+17-050|Honey|Teaspoon=7;Tablespoon=20|
+17-063|Sugar|Teaspoon=4|
+17-709|Tomato ketchup|Tablespoon=15|
+17-654|Mayonnaise|Tablespoon=15|mayo
+17-679|Light mayonnaise|Tablespoon=15|mayo
+17-622|Green pesto|Tablespoon=20;Quarter jar=48|
+17-619|Tomato pasta sauce|Quarter jar=125|dolmio
+17-721|Soy sauce|Tablespoon=15|
+14-889|Coconut milk|Half tin=200|
+17-648|Milk chocolate|Row=25;Small bar=45|dairy milk
+17-491|Dark chocolate|Two squares=20|
+17-671|Crisps|Bag=25;Grab bag=40|walkers
+17-692|Popcorn, salted|Bag=25|
+11-803|Digestive biscuit|One=15;Two=30|
+17-175|Cola|Can=330;Bottle=500|coke pepsi
+17-505|Diet cola|Can=330;Bottle=500|coke zero pepsi max
+17-752|Red wine|Medium glass=175;Small glass=125;Large glass=250;Bottle=750|merlot malbec shiraz rioja
+17-755|White wine, dry|Medium glass=175;Small glass=125;Large glass=250;Bottle=750|sauvignon blanc pinot grigio chardonnay
+17-506|Bitter beer|Pint=568;Half pint=284;Bottle=500|ale
+17-632|Latte or cappuccino|Regular=300;Large=450|coffee
+17-168|Tea with whole milk|Mug=260|cuppa
+17-169|Tea with semi-skimmed milk|Mug=260|cuppa
+17-833|Coffee, black|Mug=260|americano
+19-322|Chicken curry, takeaway|Portion=300|indian
+11-936|Cheese and tomato pizza|Half pizza=150;Whole pizza=300|margherita
+19-478|Chilli con carne, homemade|Portion=300|
+19-482|Lasagne, homemade|Portion=350|
+13-574|Quorn pieces|Portion=100|meat free
+13-570|Tofu|Portion=100|
+17-754|Rose wine|Medium glass=175;Small glass=125;Large glass=250;Bottle=750|pink wine
+17-767|Guinness stout|Pint=568;Half pint=284;Can=440|beer
+17-676|Lager, extra strong|Can=440;Bottle=330;Pint=568|beer super
+17-222|Cider, dry|Pint=568;Half pint=284;Bottle=500;Can=440|apple strongbow
+17-224|Cider, sweet|Pint=568;Half pint=284;Bottle=500;Can=440|apple
+17-821|Shandy|Can=330;Pint=568|lager lemonade
+17-179|Lemonade|Can=330;Glass=250;Bottle=500|sprite 7up
+17-672|Energy drink|Can=250;Large can=500|red bull monster relentless
+17-761|Lucozade|Bottle=380;Can=330|energy
+17-736|Tonic water|Small can=150;Glass=200|mixer
+14-329|Orange juice|Small glass=150;Glass=200|oj tropicana
+14-331|Apple juice|Small glass=150;Glass=200|copella
+17-747|Smoothie|Small bottle=250;Glass=200|innocent fruit
+17-846|Squash, no added sugar|Glass=250;Pint=568|robinsons cordial
+17-847|Squash|Glass=250;Pint=568|robinsons cordial ribena
+13-118|Tempeh|Portion=100|veggie protein
+15-658|Vegetarian sausages, grilled|Two sausages=90;One sausage=45|veggie linda mccartney
+15-656|Veggie burger, grilled|One burger=100|vegeburger
+15-795|Falafel|Three=75;Five=125|

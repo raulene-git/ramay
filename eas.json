@@ -1,0 +1,8 @@
+{
+  "cli": { "appVersionSource": "local" },
+  "build": {
+    "phone": { "distribution": "internal", "ios": { "simulator": false } },
+    "production": { "autoIncrement": true }
+  },
+  "submit": { "production": {} }
+}

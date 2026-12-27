@@ -1,20 +1,62 @@
+import { Figtree_400Regular } from '@expo-google-fonts/figtree/400Regular';
+import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
+import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
+import { Gabarito_700Bold } from '@expo-google-fonts/gabarito/700Bold';
+import { Gabarito_800ExtraBold } from '@expo-google-fonts/gabarito/800ExtraBold';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { AppState, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AddScreen, FoodScreen, NewFoodScreen, ScanScreen, TemplateScreen } from './src/screens/add';
+import { ProgressScreen } from './src/screens/progress';
+import { DietScreen, GoalScreen, Setup, TastesScreen } from './src/screens/setup';
+import { PlanScreen, PlannerScreen, RecipeScreen, ShopScreen } from './src/screens/shop';
+import { NutrientsScreen, TodayScreen } from './src/screens/today';
+import { AboutScreen, YouScreen } from './src/screens/you';
+import { flush, useApp } from './src/store/app';
+import { Overlays, T } from './src/ui/kit';
+import type { Screens } from './src/ui/nav';
+import { useTheme } from './src/ui/theme';
+import { WaveTabs } from './src/ui/wave';
 
-export default function App() {
-  return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
-  );
+const Stack = createNativeStackNavigator<Screens>(), Tab = createBottomTabNavigator();
+
+function Tabs() {
+  return <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={p => <WaveTabs {...p} />}>
+    <Tab.Screen name="Diary" component={TodayScreen} /><Tab.Screen name="Progress" component={ProgressScreen} /><Tab.Screen name="You" component={YouScreen} /><Tab.Screen name="Food shop" component={ShopScreen} />
+  </Tab.Navigator>;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+function Main() {
+  const t = useTheme(), saveFailed = useApp(s => s.saveFailed);
+  const base = t.dark ? DarkTheme : DefaultTheme;
+  return <>
+    {saveFailed && <View style={{ backgroundColor: t.label, padding: 12, paddingTop: 50 }}><T c={t.onLabel} w="mid">Your phone refused to save the last change. Free up some storage, then make the change again.</T></View>}
+    <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: t.bg, card: t.bg, text: t.ink, border: t.line, primary: t.accent } }} documentTitle={{ enabled: false }}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Tabs" component={Tabs} />
+        <Stack.Screen name="Add" component={AddScreen} /><Stack.Screen name="Food" component={FoodScreen} /><Stack.Screen name="NewFood" component={NewFoodScreen} /><Stack.Screen name="Scan" component={ScanScreen} /><Stack.Screen name="Template" component={TemplateScreen} />
+        <Stack.Screen name="Nutrients" component={NutrientsScreen} /><Stack.Screen name="Goal" component={GoalScreen} /><Stack.Screen name="Diet" component={DietScreen} /><Stack.Screen name="Tastes" component={TastesScreen} />
+        <Stack.Screen name="Planner" component={PlannerScreen} /><Stack.Screen name="Plan" component={PlanScreen} /><Stack.Screen name="Recipe" component={RecipeScreen} /><Stack.Screen name="Setup" component={Setup} /><Stack.Screen name="About" component={AboutScreen} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  </>;
+}
+
+export default function App() {
+  const t = useTheme(), loaded = useApp(s => s.loaded), boot = useApp(s => s.boot);
+  const [fonts, fontErr] = useFonts({ Figtree_400Regular, Figtree_500Medium, Figtree_700Bold, Gabarito_700Bold, Gabarito_800ExtraBold });
+  useEffect(() => { void boot(); }, [boot]);
+  useEffect(() => {
+    const s = AppState.addEventListener('change', state => {
+      if (state === 'background') void flush();
+    });
+    return () => s.remove();
+  }, []);
+  if (!loaded || (!fonts && !fontErr)) return <View style={{ flex: 1, backgroundColor: t.heroB }} />;
+  return <SafeAreaProvider><StatusBar style={t.dark ? 'light' : 'dark'} /><View style={{ flex: 1, backgroundColor: t.bg }}><Main /><Overlays /></View></SafeAreaProvider>;
+}

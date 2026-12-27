@@ -1,25 +1,14 @@
 {
   "expo": {
-    "name": "larder",
-    "slug": "larder",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true
-    },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "name": "Ramay", "slug": "ramay", "version": "1.0.0", "orientation": "portrait", "icon": "./assets/icon.png", "userInterfaceStyle": "light", "scheme": "ramay",
+    "ios": { "supportsTablet": false, "bundleIdentifier": "uk.ramay.app", "infoPlist": { "ITSAppUsesNonExemptEncryption": false } },
+    "android": { "package": "uk.ramay.app", "adaptiveIcon": { "backgroundColor": "#CFE0C9", "foregroundImage": "./assets/android-icon-foreground.png" } },
+    "web": { "favicon": "./assets/favicon.png", "output": "single", "bundler": "metro" },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "Ramay uses the camera to scan barcodes and take progress photos.", "recordAudioAndroid": false, "microphonePermission": false }],
+      ["expo-image-picker", { "photosPermission": "Ramay lets you add progress photos from your library.", "cameraPermission": "Ramay uses the camera to scan barcodes and take progress photos.", "microphonePermission": false }],
+      "expo-font", "expo-sharing",
+      ["expo-splash-screen", { "backgroundColor": "#CFE0C9", "image": "./assets/splash-icon.png", "imageWidth": 220 }]
+    ]
   }
 }

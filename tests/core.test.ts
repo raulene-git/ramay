@@ -95,7 +95,7 @@ describe('photo food finder', () => {
     const r = readAnswer({ items: [it0, mayo] }); expect(r).toHaveLength(2);
     expect(r[1].food.name).toBe('Mayonnaise'); expect(r[1].matched).toBe(true); expect(r[1].food.src).toBe('uk-table'); expect(r[1].seen).toBe(false); expect(r[1].amt).toBe(15);
   });
-  it('uses the table's figures under the everyday name', () => { const r = readAnswer({ items: [it0] })[0]; expect(r.matched).toBe(true); expect(r.food.name).toBe('Chips'); expect(r.food.src).toBe('uk-table'); expect(Math.abs(r.food.n.kcal - 239)).toBeLessThan(40); });
+  it('uses the official figures under the everyday name', () => { const r = readAnswer({ items: [it0] })[0]; expect(r.matched).toBe(true); expect(r.food.name).toBe('Chips'); expect(r.food.src).toBe('uk-table'); expect(Math.abs(r.food.n.kcal - 239)).toBeLessThan(40); });
   it('keeps its own estimate when nothing in the table is close', () => { const r = readAnswer({ items: [{ ...it0, name: 'Katsu loaded fries', search: 'katsu loaded fries' }] })[0]; expect(r.matched).toBe(false); expect(r.food.src).toBe('photo'); expect(r.food.n.kcal).toBe(239); });
   it('does not match a food with the same name but very different calories', () => { const r = readAnswer({ items: [{ ...mayo, kcal: 100, fat: 9 }] })[0]; expect(r.food.n.kcal).toBeLessThan(125); });
   it('throws away nonsense', () => {

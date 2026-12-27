@@ -62,6 +62,7 @@ export function YouScreen() {
     <View>
       {!EMBEDDED && <><Line onPress={() => void backup()} label="Save a backup"><View style={{ flex: 1 }}><T w="bold">Save a backup</T><T size={14} soft>To Files, email or another phone. Photos aren't included</T></View></Line>
         <Line onPress={() => void restore()} label="Restore a backup"><T w="bold">Restore a backup</T></Line></>}
+      {go('Photo food finder', EMBEDDED ? 'Uses your Claude account in this preview' : 'Set up reading food from photos', 'PhotoSetup')}
       {go('About and sources', 'Where the food and price data comes from', 'About')}
     </View>
     <Btn kind="plain" label={`Delete ${a.name}'s data`} onPress={() => ask({ title: `Delete ${a.name}'s data?`, body: 'The diary, weights, photos and saved meals are erased from this phone. This cannot be undone.', yes: 'Delete everything', run: () => { data.photos.forEach(p => deletePhoto(p.src)); void deleteAccount(); } })} />
@@ -78,7 +79,7 @@ export function AboutScreen() {
     <H size={19}>Food filters</H><T>Everyday foods are sorted by what they are, and branded ones by the labels recorded for them. Only clear matches are shown, so some suitable foods will be missing. Low FODMAP follows the diet sheets of Cambridge University Hospitals and Gloucestershire Hospitals NHS trusts, and is meant as a short trial with a dietitian.</T>
     <H size={19}>Prices</H><T>{`Supermarkets don't offer a public price feed. Built-in prices are a snapshot: Aldi, Tesco and Asda own-brand prices published by Pennypea on ${day} where available, and estimates (marked est.) for the rest. Your own prices always win.`}</T>
     <H size={19}>Targets</H><T>Daily calories use the Mifflin-St Jeor formula and your activity level. Ramay never sets a target below 1,500 kcal for men or 1,200 for women, and won't set weight loss below a healthy BMI. It's general guidance, not medical advice.</T>
-    <H size={19}>Privacy</H><T>There are no accounts, adverts or tracking. Your diary, weight and photos stay on this phone. Only what you type into the brand search, or a barcode you scan, is sent to Open Food Facts to look it up. Backups are ordinary unlocked files, so keep them somewhere private.</T>
+    <H size={19}>Privacy</H><T>There are no accounts, adverts or tracking. Your diary, weight and photos stay on this phone. What you type into the brand search, or a barcode you scan, is sent to Open Food Facts. If you use the photo food finder, that photo and its comment are sent to Anthropic, who make Claude, to be read. Ramay doesn't keep the photo. Backups are ordinary unlocked files, so keep them somewhere private.</T>
     <H size={19}>If food or weight is on your mind</H><T>Tracking isn't right for everyone, and it's fine to stop. If it's starting to feel like pressure, these are good places to talk.</T>
     <View>{link('Beat, the UK eating disorder charity', 'https://www.beateatingdisorders.org.uk')}{link('NHS mental health help', 'https://www.nhs.uk/mental-health/')}</View>
   </Page>;

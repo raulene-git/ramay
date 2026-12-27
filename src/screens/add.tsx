@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Pencil, Plus, ScanBarcode, Search, SlidersHorizontal, Trash2, X } from '../ui/icons';
+import { Camera, Pencil, Plus, ScanBarcode, Search, SlidersHorizontal, Trash2, X } from '../ui/icons';
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import { LOCAL_FOODS, RESTAURANT_FOODS } from '../lib/foods';
@@ -20,7 +20,7 @@ export const PREVIEW = EMBEDDED;
 export const basket: { items: Entry[] } = { items: [] };
 
 const usual = (f: Food, last?: Record<string, number>): number => last?.[f.id] ?? f.servings[0]?.[1] ?? (f.basis === 'portion' ? 1 : 100);
-const sourceTag = (f: Food) => f.src === 'restaurant' || f.group === 'DRINK' ? 'approx.' : f.src === 'custom' ? 'yours' : '';
+const sourceTag = (f: Food) => f.src === 'restaurant' || f.group === 'DRINK' ? 'approx.' : f.src === 'custom' ? 'yours' : f.src === 'photo' ? 'estimate' : '';
 
 function FoodRow({ g, meal, template, fod }: { g: Group; meal: Meal; template?: boolean; fod?: boolean }) {
   const nav = useNav(), t = useTheme(), { log, say } = useApp(), { showNumbers: numbers, last } = useData(), [open, setOpen] = useState(false), f = g.food, amt = usual(f, last), tip = fod ? fodmapTip(f) ?? '' : '';
@@ -76,6 +76,7 @@ export function AddScreen() {
         {!templates.length && <Note>{q ? 'No saved meal with that name.' : 'Save a meal once and add it again with one tap. Build one here, or tap the save icon next to any meal in your diary.'}</Note>}
         <Btn kind="soft" icon={Plus} label="Build a meal" style={{ marginTop: 14 }} onPress={() => { basket.items = []; nav.navigate('Template', { meal, entries: [] }); }} />
       </View> : <View>
+        {!q && !picking && tab === 'all' && <Btn small kind="soft" icon={Camera} label="Take a photo of your food" style={{ marginBottom: 16 }} onPress={() => nav.navigate('Photo', { meal, template })} />}
         {!q && !picking && tab === 'all' && (data.recents.length ? <><H size={18}>Recent</H>{dedupe(data.recents).slice(0, 15).map(g => <FoodRow key={g.food.id} g={{ ...g, similar: [] }} meal={meal} template={template} />)}</> : <Note>Try "porridge", "Greggs" or "lager". Foods you eat often move to the top.</Note>)}
         {!q && !picking && tab === 'out' && <Wrap>{chains.map(c => <Chip key={c} label={c} onPress={() => setQ(c)} />)}</Wrap>}
         {!!q && tab === 'all' && !local.length && on.length > 0 && <Note>{`Nothing for "${q.trim()}" that is clearly ${on.map(i => FILTER[i].label.toLowerCase().replace('fodmap', 'FODMAP')).join(' and ')}. Turn a filter off to see everything.`}</Note>}
@@ -129,7 +130,7 @@ export function FoodScreen() {
     else { log(meal, [{ food: f, amt: amt! }]); say(`Added ${f.name} to ${meal}`); }
     nav.goBack();
   };
-  const src = { 'uk-table': 'Official UK food composition table', restaurant: 'Approximate. Chains change recipes, so check the menu if it matters', 'own-brand': 'Typical supermarket own-brand', online: 'Open Food Facts, a public database. Check against the pack', custom: 'Added by you', recipe: 'Worked out from the ingredients' }[f.src], source = f.group === 'DRINK' ? 'Typical for this kind of drink. Brands vary a little' : src;
+  const src = { 'uk-table': 'Official UK food composition table', restaurant: 'Approximate. Chains change recipes, so check the menu if it matters', 'own-brand': 'Typical supermarket own-brand', online: 'Open Food Facts, a public database. Check against the pack', custom: 'Added by you', photo: 'Estimated from your photo', recipe: 'Worked out from the ingredients' }[f.src], source = f.group === 'DRINK' ? 'Typical for this kind of drink. Brands vary a little' : src;
   const rows: [string, number | null, string][] = [['Protein', n.protein, 'g'], ['Carbohydrate', n.carbs, 'g'], ['  of which sugars', n.sugars, 'g'], ['Fat', n.fat, 'g'], ['  of which saturates', n.sat, 'g'], ['Fibre', n.fibre, 'g'], ['Salt', n.salt, 'g'], ['Calcium', n.calcium, 'mg'], ['Iron', n.iron, 'mg'], ['Vitamin C', n.vitC, 'mg'], ['Vitamin D', n.vitD, 'µg']];
   return (
     <Page title={f.name} onBack={() => nav.goBack()} footer={<><Btn label={entryId ? 'Save' : template ? 'Add to meal' : `Add to ${meal}`} disabled={!ok} onPress={save} />{entryId && <Btn small kind="plain" icon={Trash2} label="Remove" onPress={() => { removeEntry(m0, entryId); nav.goBack(); }} />}</>}>

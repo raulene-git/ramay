@@ -63,7 +63,7 @@ If Apple says the bundle identifier is taken, change `uk.ramay.app` in `app.json
 npm run check
 ```
 
-This type-checks the code and runs the 51 automated tests. Then try this by hand on the phone:
+This type-checks the code and runs the 57 automated tests. Then try this by hand on the phone:
 
 1. Open the app. It should go straight to the diary.
 2. Add a food by search, then scan a barcode.
@@ -81,6 +81,7 @@ This type-checks the code and runs the 51 automated tests. Then try this by hand
 | Supermarket products and prices | `src/data/products.ts` |
 | Planned meals | `src/data/recipes.ts` |
 | Drinks | `src/data/drinks.ts` |
+| What the photo food finder is told, and its model | `src/lib/photofood.ts`, `src/lib/vision.ts` |
 | Food filters (vegetarian, gluten free, low FODMAP and so on) | `src/lib/filters.ts` |
 | Name shown the first time it opens | `src/data/people.ts` |
 | Restaurant items | `src/data/restaurants.ts` |
@@ -102,8 +103,8 @@ This type-checks the code and runs the 51 automated tests. Then try this by hand
 
 ## Security
 
-- No server, accounts, keys or tracking. Data stays on the device and is not encrypted by the app.
-- The site carries a content security policy: only its own files run, and it can only connect to Open Food Facts.
+- No server, accounts or tracking, and no keys in the code. For photo reading, each person can save their own Anthropic key on their phone. It's stored unencrypted, sent only to api.anthropic.com and left out of backups, so use a separate key with a low spending limit. Data stays on the device and is not encrypted by the app.
+- The site carries a content security policy: only its own files run, and it can only connect to Open Food Facts and Anthropic.
 - The barcode engine is served from this site, not from a CDN.
 - Backups are rebuilt field by field on restore (`src/lib/backup.ts`), so a tampered file can't add code or odd data.
 - Every app hosted at the same address (for example `yourname.github.io`) can read the others' saved data. For full separation, give Ramay an address of its own and build with `WEB_PATH=/`.

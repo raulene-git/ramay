@@ -7,7 +7,7 @@ export interface Nutrients {
   sat: number | null; fibre: number | null; salt: number | null;
   calcium: number | null; iron: number | null; vitC: number | null; vitD: number | null;
 }
-export type FoodSource = 'uk-table' | 'restaurant' | 'own-brand' | 'online' | 'custom' | 'recipe';
+export type FoodSource = 'uk-table' | 'restaurant' | 'own-brand' | 'online' | 'custom' | 'recipe' | 'photo';
 export interface Food {
   id: string; name: string; brand?: string; src: FoodSource;
   basis: 'g' | 'portion'; n: Nutrients; servings: [string, number][]; extra?: string; staple?: boolean;

@@ -33,9 +33,9 @@ writeFileSync(join(out, 'boot.js'), `if (self !== top) { document.documentElemen
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${base}/sw.js').catch(() => {}));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 `);
-/** Only our own code runs, and data can only go to Open Food Facts. */
+/** Only our own code runs, and data can only go to Open Food Facts and, for photo reading, Anthropic. */
 const CSP = ["default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "media-src 'self' blob:", "manifest-src 'self'", "worker-src 'self'",
-  "connect-src 'self' blob: https://search.openfoodfacts.org https://world.openfoodfacts.org", "base-uri 'none'", "form-action 'none'", "object-src 'none'", 'upgrade-insecure-requests'].join('; ');
+  "connect-src 'self' blob: https://search.openfoodfacts.org https://world.openfoodfacts.org https://api.anthropic.com", "base-uri 'none'", "form-action 'none'", "object-src 'none'", 'upgrade-insecure-requests'].join('; ');
 
 let html = readFileSync(join(out, 'index.html'), 'utf8');
 html = html.replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')

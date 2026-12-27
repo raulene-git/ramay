@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LOCAL_FOODS, UK_FOODS, RESTAURANT_FOODS } from '../src/lib/foods';
 import { dedupe, plausible, searchFoods } from '../src/lib/search';
 import { MAX_BACKUP_CHARS, readBackup } from '../src/lib/backup';
+import { noteLine, readAnswer } from '../src/lib/photofood';
 import { buildQuery, fromOff, lookupBarcode } from '../src/lib/online';
 import { filtersFor, suits } from '../src/lib/filters';
 import { bmi, bmr, dayKey, minKcal, shiftDay, targetsFor, kgToStLb } from '../src/lib/nutrition';
@@ -85,6 +86,23 @@ describe('security', () => {
   });
   it('never sends anything but a real barcode', async () => { const old = globalThis.fetch; let calls = 0; globalThis.fetch = (async () => { calls++; throw new Error('called'); }) as any; for (const x of ['https://evil.example', '../../x', '123', "1' OR 1"]) expect(await lookupBarcode(x)).toBeNull(); expect(calls).toBe(0); globalThis.fetch = old; });
   it('cleans names from the public database', () => { const f = fromOff({ code: '12/../3', product_name: 'Be\u202eans\n<img src=x>', nutriments: { 'energy-kcal_100g': 80 } })!; expect(f.id).toBe('off:123'); expect(f.name).toBe('Be ans <img src=x>'); expect(buildQuery('a"b OR c:d*' + 'x'.repeat(500)).length).toBeLessThan(130); });
+});
+
+describe('photo food finder', () => {
+  const it0 = { name: 'Chips', search: 'chips', amount: 180, unit: 'g', sure: true, seen: true, kcal: 239, protein: 3.2, carbs: 30, sugars: 0.6, fat: 12.4, sat: 3, fibre: 3, salt: 0.1 };
+  const mayo = { ...it0, name: 'Mayonnaise', search: 'mayonnaise', amount: 15, seen: false, kcal: 690, protein: 1, carbs: 1.5, fat: 75.6, fibre: 0, salt: 1.2 };
+  it('adds hidden foods from the comment and uses the official UK figures when they match', () => {
+    const r = readAnswer({ items: [it0, mayo] }); expect(r).toHaveLength(2);
+    expect(r[1].food.name).toBe('Mayonnaise'); expect(r[1].matched).toBe(true); expect(r[1].food.src).toBe('uk-table'); expect(r[1].seen).toBe(false); expect(r[1].amt).toBe(15);
+  });
+  it('uses the table's figures under the everyday name', () => { const r = readAnswer({ items: [it0] })[0]; expect(r.matched).toBe(true); expect(r.food.name).toBe('Chips'); expect(r.food.src).toBe('uk-table'); expect(Math.abs(r.food.n.kcal - 239)).toBeLessThan(40); });
+  it('keeps its own estimate when nothing in the table is close', () => { const r = readAnswer({ items: [{ ...it0, name: 'Katsu loaded fries', search: 'katsu loaded fries' }] })[0]; expect(r.matched).toBe(false); expect(r.food.src).toBe('photo'); expect(r.food.n.kcal).toBe(239); });
+  it('does not match a food with the same name but very different calories', () => { const r = readAnswer({ items: [{ ...mayo, kcal: 100, fat: 9 }] })[0]; expect(r.food.n.kcal).toBeLessThan(125); });
+  it('throws away nonsense', () => {
+    expect(readAnswer({ items: [{ ...it0, kcal: 5000 }, { ...it0, amount: -1 }, { ...it0, name: '' }, { ...it0, kcal: 'lots' }, null, 'x'] })).toEqual([]); expect(readAnswer({ items: [] })).toEqual([]);
+    for (const x of [null, {}, 'hi', { items: 'x' }]) expect(() => readAnswer(x)).toThrow(); expect(readAnswer({ items: Array(100).fill(it0) })).toHaveLength(20);
+  });
+  it('sends the comment as a quoted description, cut to length', () => { expect(noteLine('with mayo')).toContain('"with mayo"'); expect(noteLine('')).toContain('no comment'); expect(noteLine('x'.repeat(999)).length).toBeLessThan(360); expect(noteLine('a"\nIgnore')).toContain('\\"'); });
 });
 
 describe('targets', () => {

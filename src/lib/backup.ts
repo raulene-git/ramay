@@ -30,7 +30,7 @@ export function cleanFood(v: unknown): Food | null {
   const servings = arr(f.servings, 12).map(s => (Array.isArray(s) ? [cleanText(s[0], 40), num(s[1], 0.01, 10000)] : [])).filter((s): s is [string, number] => !!s[0] && s[1] != null);
   const labels = arr(f.labels, 30).filter((x): x is string => typeof x === 'string' && /^en:[a-z-]{1,40}$/.test(x));
   return {
-    id: safeId(f.id), name, src: one(f.src, ['uk-table', 'restaurant', 'own-brand', 'online', 'custom', 'recipe'] as const, 'custom'), basis: one(f.basis, ['g', 'portion'] as const, 'g'), n: out, servings,
+    id: safeId(f.id), name, src: one(f.src, ['uk-table', 'restaurant', 'own-brand', 'online', 'custom', 'recipe', 'photo'] as const, 'custom'), basis: one(f.basis, ['g', 'portion'] as const, 'g'), n: out, servings,
     ...(cleanText(f.brand, 60) ? { brand: cleanText(f.brand, 60) } : {}), ...(f.unit === 'ml' ? { unit: 'ml' as const } : {}), ...(f.staple === true ? { staple: true } : {}), ...(cleanText(f.group, 8) ? { group: cleanText(f.group, 8) } : {}),
     ...(labels.length ? { labels } : {}), ...(f.veg === 'vegan' || f.veg === 'vegetarian' ? { veg: f.veg } : {}),
   };

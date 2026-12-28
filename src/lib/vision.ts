@@ -27,6 +27,16 @@ export async function findFood(b64: string, note: string, signal?: AbortSignal):
   }
 }
 
+/** One question to Claude, using the person's own account. Only works in the copy inside Claude. */
+export async function askClaude(prompt: string, signal?: AbortSignal): Promise<string> {
+  try {
+    const sample = await (globalThis as any).claude?.use?.('sample'); if (!sample) throw say("Claude can't be reached from this view. Open Ramay in the Claude app or on claude.ai.");
+    const { text } = await sample(prompt, { signal, cache: false }); return String(text).trim().slice(0, 4000) || 'Claude had no answer. Try asking another way.';
+  } catch (e: any) {
+    if (e instanceof PhotoError) throw e;
+    throw say(e?.code === 'not_granted' ? 'Allow Ramay to use Claude, then ask again.' : e?.code === 'rate_limited' ? "You've reached your Claude limit for now. Try again later." : "That didn't work. Check your connection and try again.");
+  }
+}
 /** True when it reached the clipboard. */
 export async function copyText(t: string): Promise<boolean> {
   if (Platform.OS !== 'web') return false;

@@ -1,9 +1,11 @@
-import { ChevronLeft, ChevronRight, Copy, GlassWater, Minus, Plus, Save } from '../ui/icons';
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, GlassWater, Minus, Plus, Save } from '../ui/icons';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dayKey, entryTotal, shiftDay, sumEntries, targetsOr } from '../lib/nutrition';
-import type { Entry, Meal, Nutrients } from '../lib/types';
+import { toPack } from '../lib/code';
+import type { DayLog, Entry, Meal, Nutrients } from '../lib/types';
+import { copyText } from '../lib/vision';
 import { MEALS, emptyDay, mealName, useAccount, useApp, useData, waterMl } from '../store/app';
 import { Bar, Btn, Card, Chip, H, IconBtn, Line, Page, NumField, T, Wrap } from '../ui/kit';
 import { useNav } from '../ui/nav';
@@ -31,12 +33,18 @@ export function EntryRow({ e, onPress, numbers }: { e: Entry; onPress: () => voi
   </Line>;
 }
 
+/** Copies meals as a code that Paste understands, on this phone or in the other copy of Ramay. */
+function useCopy() {
+  const nav = useNav(), say = useApp(s => s.say);
+  return async (what: string, meals: Partial<DayLog>, day?: string) => { const code = toPack({ day, meals }), ok = await copyText(code); if (ok) say(`${what} copied. Tap Paste food where you want it`); else nav.navigate('Paste', { code }); };
+}
 function MealBlock({ meal, entries }: { meal: Meal; entries: Entry[] }) {
-  const nav = useNav(), t = useTheme(), data = useData(), { copyMeal, day } = useApp(), prev = shiftDay(day, -1), had = data.diary[prev]?.[meal]?.length ?? 0, n = sumEntries(entries);
+  const copy = useCopy(), nav = useNav(), t = useTheme(), data = useData(), { copyMeal, day } = useApp(), prev = shiftDay(day, -1), had = data.diary[prev]?.[meal]?.length ?? 0, n = sumEntries(entries);
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48 }}>
         <View style={{ flex: 1 }}><H size={20}>{mealName(meal)}</H>{data.showNumbers && entries.length > 0 && <T size={14} soft>{`${kcalText(n.kcal)}, ${Math.round(n.protein ?? 0)}g protein`}</T>}</View>
+        {entries.length > 0 && <IconBtn icon={Copy} label={`Copy ${meal}`} c={t.accent} onPress={() => void copy(mealName(meal), { [meal]: entries })} />}
         {entries.length > 1 && <IconBtn icon={Save} label={`Save ${meal} as a meal to reuse`} c={t.accent} onPress={() => nav.navigate('Template', { meal, entries })} />}
         {!entries.length && had > 0 && <Pressable accessibilityRole="button" onPress={() => copyMeal(prev, meal)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 }}><Copy size={15} color={t.accent} /><T size={15} w="mid" c={t.accent}>{day === dayKey() ? 'Same as yesterday' : 'Same as day before'}</T></Pressable>}
         <IconBtn icon={Plus} label={`Add to ${meal}`} bg={t.brandSoft} onPress={() => nav.navigate('Add', { meal })} />
@@ -61,7 +69,7 @@ function WaterRow({ ml, set }: { ml: number; set: (ml: number) => void }) {
 }
 
 export function TodayScreen() {
-  const nav = useNav(), t = useTheme(), i = useSafeAreaInsets(), data = useData(), people = useApp(s => s.accounts), who = useAccount(), { day, setDay, setWater } = useApp();
+  const copy = useCopy(), nav = useNav(), t = useTheme(), i = useSafeAreaInsets(), data = useData(), people = useApp(s => s.accounts), who = useAccount(), { day, setDay, setWater } = useApp();
   const log = data.diary[day] ?? emptyDay(), n = sumEntries(MEALS.flatMap(m => log[m])), x = targetsOr(data.body), left = Math.round(x.kcal - n.kcal), done = MEALS.filter(m => log[m].length);
   const macros: [string, keyof Nutrients, number, string][] = [['Protein', 'protein', x.protein, t.protein], ['Carbs', 'carbs', x.carbs, t.carbs], ['Fat', 'fat', x.fat, t.fat]];
   return (
@@ -90,6 +98,7 @@ export function TodayScreen() {
       <View style={{ paddingHorizontal: PAD, gap: 12, paddingTop: 10 }}>
         {!data.body && <View style={{ gap: 10, paddingBottom: 4 }}><T>{data.showNumbers ? 'This uses a typical 2,000 kcal day until you set your own goal.' : 'Set a goal so food shops are sized for you.'}</T><Btn label="Set my goal" onPress={() => nav.navigate('Setup')} /></View>}
         {MEALS.map(m => <MealBlock key={m} meal={m} entries={log[m]} />)}
+        <View style={{ flexDirection: 'row', gap: 10 }}>{done.length > 0 && <Btn small kind="soft" icon={Copy} label="Copy day" style={{ flex: 1 }} onPress={() => void copy(dayLabel(day), log, day)} />}<Btn small kind="soft" icon={ClipboardPaste} label="Paste food" style={{ flex: 1 }} onPress={() => nav.navigate('Paste')} /></View>
         <WaterRow ml={waterMl(log)} set={setWater} />
       </View>
     </ScrollView>

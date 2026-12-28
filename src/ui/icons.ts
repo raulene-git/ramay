@@ -1,6 +1,12 @@
 /** Imported one by one so the app doesn't carry thousands of unused icons. */
 export type { LucideIcon } from 'lucide-react-native';
 export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
+export { default as ArrowUp } from 'lucide-react-native/icons/arrow-up';
+export { default as CircleAlert } from 'lucide-react-native/icons/circle-alert';
+export { default as ClipboardPaste } from 'lucide-react-native/icons/clipboard-paste';
+export { default as Dumbbell } from 'lucide-react-native/icons/dumbbell';
+export { default as Send } from 'lucide-react-native/icons/send';
+export { default as Target } from 'lucide-react-native/icons/target';
 export { default as Camera } from 'lucide-react-native/icons/camera';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';

@@ -12,11 +12,15 @@ import React, { useEffect } from 'react';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AddScreen, FoodScreen, NewFoodScreen, ScanScreen, TemplateScreen } from './src/screens/add';
+import { ChatScreen } from './src/screens/chat';
+import { CoachScreen } from './src/screens/coach';
+import { PasteScreen } from './src/screens/paste';
 import { PhotoScreen } from './src/screens/photo';
 import { ProgressScreen } from './src/screens/progress';
 import { DietScreen, GoalScreen, Setup, TastesScreen } from './src/screens/setup';
 import { PlanScreen, PlannerScreen, RecipeScreen, ShopScreen } from './src/screens/shop';
 import { NutrientsScreen, TodayScreen } from './src/screens/today';
+import { PastScreen, RoutineScreen, SessionScreen, TrainScreen } from './src/screens/train';
 import { AboutScreen, YouScreen } from './src/screens/you';
 import { flush, useApp } from './src/store/app';
 import { Overlays, T } from './src/ui/kit';
@@ -28,7 +32,7 @@ const Stack = createNativeStackNavigator<Screens>(), Tab = createBottomTabNaviga
 
 function Tabs() {
   return <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={p => <WaveTabs {...p} />}>
-    <Tab.Screen name="Diary" component={TodayScreen} /><Tab.Screen name="Progress" component={ProgressScreen} /><Tab.Screen name="You" component={YouScreen} /><Tab.Screen name="Food shop" component={ShopScreen} />
+    <Tab.Screen name="Diary" component={TodayScreen} /><Tab.Screen name="Coach" component={CoachScreen} /><Tab.Screen name="Progress" component={ProgressScreen} /><Tab.Screen name="You" component={YouScreen} /><Tab.Screen name="Food shop" component={ShopScreen} />
   </Tab.Navigator>;
 }
 
@@ -42,6 +46,7 @@ function Main() {
         <Stack.Screen name="Tabs" component={Tabs} />
         <Stack.Screen name="Add" component={AddScreen} /><Stack.Screen name="Food" component={FoodScreen} /><Stack.Screen name="NewFood" component={NewFoodScreen} /><Stack.Screen name="Photo" component={PhotoScreen} /><Stack.Screen name="Scan" component={ScanScreen} /><Stack.Screen name="Template" component={TemplateScreen} />
         <Stack.Screen name="Nutrients" component={NutrientsScreen} /><Stack.Screen name="Goal" component={GoalScreen} /><Stack.Screen name="Diet" component={DietScreen} /><Stack.Screen name="Tastes" component={TastesScreen} />
+        <Stack.Screen name="Paste" component={PasteScreen} /><Stack.Screen name="Train" component={TrainScreen} /><Stack.Screen name="Routine" component={RoutineScreen} /><Stack.Screen name="Session" component={SessionScreen} /><Stack.Screen name="Past" component={PastScreen} /><Stack.Screen name="Chat" component={ChatScreen} />
         <Stack.Screen name="Planner" component={PlannerScreen} /><Stack.Screen name="Plan" component={PlanScreen} /><Stack.Screen name="Recipe" component={RecipeScreen} /><Stack.Screen name="Setup" component={Setup} /><Stack.Screen name="About" component={AboutScreen} />
       </Stack.Navigator>
     </NavigationContainer>

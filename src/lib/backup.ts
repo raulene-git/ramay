@@ -1,6 +1,8 @@
 import type { Tag } from '../data/products';
 import { PRODUCT_BY_ID } from '../data/products';
+import { BY_ID } from '../data/exercises';
 import type { AccountData } from '../store/app';
+import { emptyTraining, type Lift, type Move, type Session, type Training } from './training';
 import type { Body, DayLog, Diet, Entry, Food, Meal, Nutrients, Template } from './types';
 
 /**
@@ -16,11 +18,11 @@ const arr = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(
 export const cleanText = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
 const one = <T extends string>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
-const isDay = (k: string) => /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(k);
-const safeId = (v: unknown) => cleanText(v, 160) || Math.random().toString(36).slice(2);
+export const isDay = (k: string) => /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(k);
+export const safeId = (v: unknown) => cleanText(v, 160) || Math.random().toString(36).slice(2);
 
 const NUTRIENTS = ['protein', 'carbs', 'sugars', 'fat', 'sat', 'fibre', 'salt', 'calcium', 'iron', 'vitC', 'vitD'] as const;
-const TAGS: Tag[] = ['beef', 'pork', 'poultry', 'fish', 'shellfish', 'milk', 'egg', 'gluten', 'nuts', 'peanut', 'soya', 'sesame', 'honey', 'celery', 'mustard', 'fodmap'];
+export const TAGS: Tag[] = ['beef', 'pork', 'poultry', 'fish', 'shellfish', 'milk', 'egg', 'gluten', 'nuts', 'peanut', 'soya', 'sesame', 'honey', 'celery', 'mustard', 'fodmap'];
 
 export function cleanFood(v: unknown): Food | null {
   const f = obj(v), n = obj(f.n), name = cleanText(f.name, 120), kcal = num(n.kcal, 0, 20000);
@@ -54,6 +56,23 @@ const counts = (v: unknown, max: number): Record<string, number> => {
   return out;
 };
 
+const exOf = (v: unknown) => (typeof v !== 'string' ? null : Object.hasOwn(BY_ID, v) ? v : v.startsWith('my:') && cleanText(v.slice(3), 40) ? 'my:' + cleanText(v.slice(3), 40) : null);
+const range = (x: Any): Pick<Move, 'lo' | 'hi'> => { const lo = num(x.lo, 1, 100) ?? 8; return { lo, hi: Math.max(lo, num(x.hi, 1, 100) ?? 12) }; };
+function cleanSession(v: unknown): Session | null {
+  const x = obj(v), start = num(x.start, 0, 1e14), end = num(x.end, 0, 1e14);
+  if (typeof x.date !== 'string' || !isDay(x.date)) return null;
+  const lifts: Lift[] = arr(x.lifts, 40).flatMap(l => { const y = obj(l), ex = exOf(y.ex); return ex ? [{ ex, ...range(y), sets: arr(y.sets, 30).map(s => { const z = obj(s); return { kg: num(z.kg, 0, 600), reps: num(z.reps, 0, 200), done: z.done === true }; }) }] : []; });
+  return { id: safeId(x.id), date: x.date, name: cleanText(x.name, 40) || 'Workout', ...(cleanText(x.routineId, 40) ? { routineId: cleanText(x.routineId, 40) } : {}), start: start ?? 0, ...(end ? { end } : {}), lifts };
+}
+export function cleanTraining(v: unknown): Training {
+  const x = obj(v), s = obj(x.setup), days = [...new Set(arr(s.days, 7).filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6))].sort(), t = obj(x.tastes);
+  return { ...emptyTraining(),
+    setup: days.length && typeof s.start === 'string' && isDay(s.start) ? { days, kit: one(s.kit, ['home', 'dumbbells', 'gym'] as const, 'gym'), level: one(s.level, ['new', 'back', 'steady'] as const, 'new'), mins: num(s.mins, 20, 120) ?? 60, gainKg: num(s.gainKg, 0.5, 20) ?? 4, start: s.start } : null,
+    routines: arr(x.routines, 12).flatMap(r => { const y = obj(r), moves: Move[] = arr(y.moves, 14).flatMap(m => { const z = obj(m), ex = exOf(z.ex); return ex ? [{ ex, sets: num(z.sets, 1, 10) ?? 3, ...range(z) }] : []; }); return moves.length ? [{ id: safeId(y.id), name: cleanText(y.name, 40) || 'Workout', moves }] : []; }),
+    sessions: arr(x.sessions, 3000).flatMap(y => cleanSession(y) ?? []), active: x.active ? cleanSession(x.active) : null, notes: arr(x.notes, 60).map(n => cleanText(n, 200)).filter(Boolean), tastes: { easy: t.easy === true, fussyVeg: t.fussyVeg === true },
+    chat: arr(x.chat, 60).flatMap(c => { const y = obj(c), text = typeof y.text === 'string' ? y.text.slice(0, 4000) : ''; return text ? [{ id: safeId(y.id), me: y.me === true, text }] : []; }) };
+}
+
 /** Returns clean data, or null when the file isn't a usable Ramay backup. */
 export function readBackup(text: string): Omit<AccountData, 'photos'> | null {
   if (text.length > MAX_BACKUP_CHARS) return null;
@@ -70,5 +89,5 @@ export function readBackup(text: string): Omit<AccountData, 'photos'> | null {
   const templates: Template[] = arr(d.templates, 300).flatMap(t => { const x = obj(t), name = cleanText(x.name, 60), entries = cleanEntries(x.entries); return name && entries.length ? [{ id: safeId(x.id), name, meal: one(x.meal, ['breakfast', 'lunch', 'dinner', 'snacks'] as const, 'lunch'), entries, uses: num(x.uses, 0, 1e6) ?? 0 }] : []; });
   const foods = (v: unknown, max: number) => arr(v, max).flatMap(f => cleanFood(f) ?? []);
   const weights = arr(d.weights, 4000).flatMap(w => { const x = obj(w), kg = num(x.kg, 30, 300); return typeof x.date === 'string' && isDay(x.date) && kg != null ? [{ date: x.date, kg }] : []; }).sort((a, b) => a.date.localeCompare(b.date));
-  return { v: 1, body, diet: cleanDiet(d.diet), metric: d.metric !== false, showNumbers: d.showNumbers !== false, diary, templates, custom: foods(d.custom, 1000), recents: foods(d.recents, 60), uses: counts(d.uses, 1e6), last: counts(d.last, 20000), weights };
+  return { v: 1, body, diet: cleanDiet(d.diet), metric: d.metric !== false, showNumbers: d.showNumbers !== false, diary, templates, custom: foods(d.custom, 1000), recents: foods(d.recents, 60), uses: counts(d.uses, 1e6), last: counts(d.last, 20000), weights, ...(d.training ? { training: cleanTraining(d.training) } : {}) };
 }

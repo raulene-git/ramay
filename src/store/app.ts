@@ -4,6 +4,7 @@ import { STORES, type StoreId } from '../data/products';
 import { dayKey, targetsFor, uid } from '../lib/nutrition';
 import type { PriceBook } from '../lib/planner';
 import type { Body, DayLog, Diet, Entry, Food, Meal, Plan, Template } from '../lib/types';
+import { emptyTraining, finished, type Session, type Training } from '../lib/training';
 import { MEALS } from '../lib/types';
 import { kv } from './storage';
 
@@ -18,6 +19,7 @@ export interface AccountData {
   diary: Record<string, DayLog>; templates: Template[]; custom: Food[]; recents: Food[]; uses: Record<string, number>;
   /** the amount you last logged of each food, offered next time */ last?: Record<string, number>;
   weights: { date: string; kg: number }[]; photos: Photo[];
+  /** routines, sessions and the coach's notes. Missing until the Coach tab is first used */ training?: Training;
 }
 interface Household { plans: Plan[]; prices: PriceBook; have: string[]; store: StoreId; budget: number;
   /** let the app choose the shop */ auto: boolean; /** shops you can get to */ shops: StoreId[]; lastId?: string }
@@ -46,6 +48,7 @@ interface AppState {
   copyMeal(from: string, meal: Meal): void; setWater(ml: number): void;
   saveTemplate(t: Template): void; removeTemplate(id: string): void; useTemplate(t: Template, meal: Meal, times: number): void;
   addCustom(f: Food): void; logWeight(kg: number, date?: string): void;
+  train(fn: (t: Training) => Partial<Training>): void; /** saves the workout in progress and returns it, or null if nothing was done */ finishSession(): Session | null;
   setHome(p: Partial<Household>): void; savePlan(p: Plan): void; removePlan(id: string): void; setPrice(store: StoreId, id: string, price: number | null): void;
   say(text: string, undo?: () => void): void; ask(c: Confirm | null): void;
 }
@@ -130,6 +133,12 @@ export const useApp = create<AppState>((set, get) => {
       });
       syncShared();
     },
+    train(fn) { edit(d => { const t = d.training ?? emptyTraining(); return { training: { ...t, ...fn(t) } }; }); },
+    finishSession() {
+      const a = get().data?.training?.active, s = a ? finished(a) : null;
+      get().train(t => ({ active: null, sessions: s ? [s, ...t.sessions].sort((x, y) => y.date.localeCompare(x.date) || y.start - x.start) : t.sessions }));
+      return s;
+    },
     setHome(p) { set(s => ({ home: { ...s.home, ...p } })); },
     savePlan(p) { set(s => ({ home: { ...s.home, plans: [p, ...s.home.plans.filter(x => x.id !== p.id)].slice(0, 12) } })); },
     removePlan(id) { set(s => ({ home: { ...s.home, plans: s.home.plans.filter(p => p.id !== id) } })); },
@@ -163,6 +172,8 @@ useApp.subscribe((s, p) => {
 });
 
 export const useData = () => useApp(s => s.data)!;
+const NONE = emptyTraining();
+export const useTraining = () => useApp(s => s.data!.training ?? NONE);
 export const useAccount = () => useApp(s => s.accounts.find(a => a.id === s.activeId))!;
 export const defaultMeal = (): Meal => { const h = new Date().getHours(); return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 17 ? 'snacks' : h < 22 ? 'dinner' : 'snacks'; };
 export const mealName = (m: Meal) => m[0].toUpperCase() + m.slice(1);

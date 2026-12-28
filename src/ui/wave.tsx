@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
-import { CircleUserRound, NotebookPen, ShoppingBasket, TrendingUp } from './icons';
+import { CircleUserRound, Dumbbell, NotebookPen, ShoppingBasket, TrendingUp } from './icons';
 import { T, tap } from './kit';
 import { PAD, useTheme } from './theme';
 
@@ -58,7 +58,7 @@ export function Hero({ children, run, box, style }: { children: React.ReactNode;
   </View>;
 }
 
-const ICON = { Diary: NotebookPen, Progress: TrendingUp, You: CircleUserRound, 'Food shop': ShoppingBasket } as const;
+const ICON = { Diary: NotebookPen, Coach: Dumbbell, Progress: TrendingUp, You: CircleUserRound, 'Food shop': ShoppingBasket } as const;
 /** Bottom menu. The food shop sits in its own sage corner behind a wiggly line. */
 export function WaveTabs({ state, navigation }: BottomTabBarProps) {
   const t = useTheme(), i = useSafeAreaInsets(), [w, on] = useWidth(), H = 74 + i.bottom, n = state.routes.length, cell = w / n, x = useGlide(state.index + 0.5) * cell, cut = cell * (n - 1), y = 9;

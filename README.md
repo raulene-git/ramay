@@ -1,6 +1,6 @@
 # Ramay
 
-Calorie tracker and budget food shop planner for iPhone. Expo SDK 58, React Native, TypeScript, Zustand.
+Calorie tracker, gym coach and budget food shop planner for iPhone. Expo SDK 58, React Native, TypeScript, Zustand.
 
 ## Use it: home-screen web app
 
@@ -84,6 +84,9 @@ This type-checks the code and runs the 67 automated tests. Then try this by hand
 | The big product list (rebuild it) | `scripts/build_catalogue.py`, `src/lib/catalogue.ts` |
 | Romanian and world dishes, everyday foods | `scripts/dishes.py` |
 | What the photo food finder is told | `src/lib/photofood.ts`, `src/lib/vision.ts` |
+| Exercises the coach knows | `src/data/exercises.ts` |
+| Workout plans, progression, typed sets | `src/lib/training.ts` |
+| Coach review, timeline, supplements, chat answers | `src/lib/coach.ts` |
 | Food filters (vegetarian, gluten free, low FODMAP and so on) | `src/lib/filters.ts` |
 | Name shown the first time it opens | `src/data/people.ts` |
 | Restaurant items | `src/data/restaurants.ts` |
@@ -98,6 +101,8 @@ This type-checks the code and runs the 67 automated tests. Then try this by hand
 
 - Prices are a snapshot. There's no official public price feed from UK supermarkets. `checked: true` in `products.ts` means a published price; the rest are estimates until you type in yours.
 - Everything lives on one phone. Two phones don't sync. You can move a diary with Save a backup and Restore a backup.
+- The coach uses fixed rules, so it costs nothing and works offline. Open questions go to Claude only when you tap the button.
+- No home screen widget yet. iPhone widgets can't read a web app's saved data, so it needs the native build. `glance()` in `src/lib/coach.ts` already returns what it would show.
 - There's no lock, so anyone holding the unlocked phone can see everyone's diary, weight and photos.
 - Open Food Facts asks apps to identify themselves. Before sharing the app, put your email in `HEADERS` in `src/lib/online.ts`.
 
@@ -113,6 +118,10 @@ This type-checks the code and runs the 67 automated tests. Then try this by hand
 - `npm audit` currently lists issues in `css-select`, `css-what`, `domutils` and `minimatch`. They belong to unused SVG styling and to build tools, and aren't in the website. Recheck after updating Expo.
 
 ## Sources
+
+- Training volume and frequency: ACSM position stand on resistance training, 2026.
+- Muscle gain timelines: Benito and others 2020 (average gain in trials); University of Jyvaskyla 2024 (regaining after a break). The monthly rates in `PACE` are judgement built on these.
+- Vitamin D: NHS. Creatine: International Society of Sports Nutrition position stand.
 
 - McCance and Widdowson's Composition of Foods Integrated Dataset 2019, Public Health England. Contains public sector information licensed under the Open Government Licence v3.0.
 - Open Food Facts, Open Database Licence.

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { FIRST_PERSON } from '../data/people';
 import { AISLES, PRODUCTS, type Tag } from '../data/products';
+import { coached } from '../lib/coach';
 import { ACTIVITY, GOALS, bmi, cmToFtIn, ftInToCm, healthyWeight, kgToStLb, customFloor, showWeight, stLbToKg, targetsFor, dayKey } from '../lib/nutrition';
 import type { Body, Diet, DietStyle } from '../lib/types';
 import { emptyDiet, useAccount, useApp, useData } from '../store/app';
@@ -41,7 +42,7 @@ export function GoalForm({ d, set }: { d: Draft; set: (p: Draft) => void }) {
   const low = !!d.weightKg && !!d.heightCm && bmi(d.weightKg, d.heightCm) < 18.5;
   return <>
     <H size={19}>What are you after?</H>
-    <Pick value={d.goal ?? null} onChange={goal => set({ goal, customKcal: undefined })} options={(Object.keys(GOALS) as (keyof typeof GOALS)[]).map(g => ({ value: g, ...GOALS[g], off: g === 'lose' && low, hint: g === 'lose' && low ? 'Not available, as your BMI is below the healthy range' : GOALS[g].hint }))} />
+    <Pick value={d.goal ?? null} onChange={goal => set({ goal, customKcal: undefined, coach: undefined })} options={(Object.keys(GOALS) as (keyof typeof GOALS)[]).map(g => ({ value: g, ...GOALS[g], off: g === 'lose' && low, hint: g === 'lose' && low ? 'Not available, as your BMI is below the healthy range' : GOALS[g].hint }))} />
     {d.goal === 'lose' && <Pick value={d.pace ?? 'gentle'} onChange={pace => set({ pace, customKcal: undefined })} options={[{ value: 'gentle', label: 'Gentle', hint: 'About 1kg a month. Easiest to stick to' }, { value: 'steady', label: 'Steady', hint: 'About 2kg a month' }]} />}
     <H size={19}>How active are you?</H>
     <Pick value={d.activity ?? null} onChange={activity => set({ activity, customKcal: undefined })} options={(Object.keys(ACTIVITY) as (keyof typeof ACTIVITY)[]).map(a => ({ value: a, ...ACTIVITY[a] }))} />
@@ -52,13 +53,15 @@ export function TargetForm({ d, set }: { d: Body; set: (p: Draft) => void }) {
   const [lo, hi] = healthyWeight(d.heightCm), monthly = (x.weeklyKg * 30) / 7;
   return <>
     {!data.showNumbers ? <Note>Your target is set and shapes your food shops. The numbers stay hidden.</Note> : <Hero box style={{ gap: 4 }}>
-      <T w="mid">{d.customKcal ? 'Your own daily target' : 'Recommended for you'}</T>
+      <T w="mid">{d.customKcal ? 'Your own daily target' : d.coach ? 'Set by your coach' : 'Recommended for you'}</T>
       <H size={46}>{x.kcal.toLocaleString('en-GB')} kcal</H>
       <T>{`${x.protein}g protein, ${x.carbs}g carbs, ${x.fat}g fat`}</T>
       <T size={14} style={{ opacity: 0.9, marginTop: 6 }}>{`You burn roughly ${x.maintenance.toLocaleString('en-GB')} a day. ${Math.abs(monthly) < 0.35 ? 'This keeps your weight about where it is.' : `This is about ${Math.abs(monthly).toFixed(1)}kg ${monthly < 0 ? 'down' : 'up'} a month.`}`}</T>
     </Hero>}
     {x.notes.map(n => <Note key={n} tone="good">{n}</Note>)}
-    {data.showNumbers && <NumField label="Set your own instead" suffix="kcal" whole value={d.customKcal ?? null} onChange={v => set({ customKcal: v ?? undefined })} hint={d.customKcal && d.customKcal < floor ? undefined : 'Leave empty to use the recommendation'} error={d.customKcal && d.customKcal < floor ? `Ramay won't go below ${floor.toLocaleString('en-GB')} for you, so it will use that. Go lower only with a GP or dietitian.` : undefined} />}
+    <Toggle label="Let the coach set my calories" hint="Aims for muscle gain while staying lean, and corrects itself from your weigh-ins" on={!!d.coach} onChange={on => set(on ? { ...coached(d), customKcal: undefined } : { coach: undefined })} />
+    {data.showNumbers && <NumField label="Protein" suffix="g a day" whole value={d.customProtein ?? null} onChange={v => set({ customProtein: v ?? undefined })} hint={d.customProtein && d.customProtein > x.protein ? `Ramay is using ${x.protein}g. More than that has no benefit at your weight and calories.` : `Leave empty to use ${x.protein}g`} />}
+    {data.showNumbers && <NumField label="Set your own calories instead" suffix="kcal" whole value={d.customKcal ?? null} onChange={v => set({ customKcal: v ?? undefined, ...(v ? { coach: undefined } : {}) })} hint={d.customKcal && d.customKcal < floor ? undefined : 'Leave empty to use the recommendation'} error={d.customKcal && d.customKcal < floor ? `Ramay won't go below ${floor.toLocaleString('en-GB')} for you, so it will use that. Go lower only with a GP or dietitian.` : undefined} />}
     <Toggle label="Show calories and weight" hint={data.showNumbers ? 'Turn off to keep numbers in the background and just log meals' : 'Numbers are hidden. Your meals still get logged'} on={data.showNumbers} onChange={showNumbers => patch({ showNumbers })} />
     {data.showNumbers && <T size={14} soft>{`A healthy weight for your height is about ${showWeight(lo, data.metric)} to ${showWeight(hi, data.metric)}. These are estimates from a standard formula, not medical advice. If you're pregnant, breastfeeding or have a health condition, check with a GP first.`}</T>}
   </>;

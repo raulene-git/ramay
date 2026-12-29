@@ -2,7 +2,7 @@ import type { Tag } from '../data/products';
 import { PRODUCT_BY_ID } from '../data/products';
 import { BY_ID } from '../data/exercises';
 import type { AccountData } from '../store/app';
-import { emptyTraining, type Lift, type Move, type Session, type Training } from './training';
+import { emptyTraining, type Lift, type Move, type Routine, type Session, type Training } from './training';
 import type { Body, DayLog, Diet, Entry, Food, Meal, Nutrients, Template } from './types';
 
 /**
@@ -42,8 +42,8 @@ const cleanEntries = (v: unknown): Entry[] => arr(v, 60).flatMap(e => { const x 
 function cleanBody(v: unknown): Body | null {
   const b = obj(v), age = num(b.age, 18, 110), heightCm = num(b.heightCm, 120, 230), weightKg = num(b.weightKg, 30, 300);
   if (age == null || heightCm == null || weightKg == null || (b.sex !== 'male' && b.sex !== 'female')) return null;
-  const customKcal = num(b.customKcal, 1, 10000);
-  return { sex: b.sex, age, heightCm, weightKg, activity: one(b.activity, ['low', 'light', 'moderate', 'high'] as const, 'light'), goal: one(b.goal, ['lose', 'maintain', 'tone', 'bulk'] as const, 'maintain'), pace: one(b.pace, ['gentle', 'steady'] as const, 'gentle'), ...(customKcal ? { customKcal } : {}) };
+  const customKcal = num(b.customKcal, 1, 10000), customProtein = num(b.customProtein, 30, 400), c = obj(b.coach), coach = typeof c.on === 'string' && isDay(c.on) ? { on: c.on, adjust: num(c.adjust, -300, 600) ?? 0, ...(cleanText(c.why, 200) ? { why: cleanText(c.why, 200) } : {}) } : null;
+  return { sex: b.sex, age, heightCm, weightKg, activity: one(b.activity, ['low', 'light', 'moderate', 'high'] as const, 'light'), goal: one(b.goal, ['lose', 'maintain', 'tone', 'bulk'] as const, 'maintain'), pace: one(b.pace, ['gentle', 'steady'] as const, 'gentle'), ...(customKcal ? { customKcal } : {}), ...(customProtein ? { customProtein } : {}), ...(coach ? { coach } : {}) };
 }
 const products = (v: unknown) => arr(v, 300).filter((x): x is string => typeof x === 'string' && Object.hasOwn(PRODUCT_BY_ID, x));
 function cleanDiet(v: unknown): Diet {
@@ -57,18 +57,23 @@ const counts = (v: unknown, max: number): Record<string, number> => {
 };
 
 const exOf = (v: unknown) => (typeof v !== 'string' ? null : Object.hasOwn(BY_ID, v) ? v : v.startsWith('my:') && cleanText(v.slice(3), 40) ? 'my:' + cleanText(v.slice(3), 40) : null);
+const opening = (x: Any): Pick<Move, 'kg' | 'note'> => { const kg = num(x.kg, 0.5, 600), note = cleanText(x.note, 40); return { ...(kg ? { kg } : {}), ...(note ? { note } : {}) }; };
 const range = (x: Any): Pick<Move, 'lo' | 'hi'> => { const lo = num(x.lo, 1, 100) ?? 8; return { lo, hi: Math.max(lo, num(x.hi, 1, 100) ?? 12) }; };
+export const cleanRoutines = (v: unknown): Routine[] => arr(v, 12).flatMap(r => {
+  const y = obj(r), day = num(y.day, 0, 6), moves: Move[] = arr(y.moves, 14).flatMap(m => { const z = obj(m), ex = exOf(z.ex); return ex ? [{ ex, sets: Math.round(num(z.sets, 1, 10) ?? 3), ...range(z), ...opening(z) }] : []; });
+  return moves.length ? [{ id: safeId(y.id), name: cleanText(y.name, 40) || 'Workout', moves, ...(day != null && Number.isInteger(day) ? { day } : {}), ...(y.own === true ? { own: true } : {}) }] : [];
+});
 function cleanSession(v: unknown): Session | null {
   const x = obj(v), start = num(x.start, 0, 1e14), end = num(x.end, 0, 1e14);
   if (typeof x.date !== 'string' || !isDay(x.date)) return null;
-  const lifts: Lift[] = arr(x.lifts, 40).flatMap(l => { const y = obj(l), ex = exOf(y.ex); return ex ? [{ ex, ...range(y), sets: arr(y.sets, 30).map(s => { const z = obj(s); return { kg: num(z.kg, 0, 600), reps: num(z.reps, 0, 200), done: z.done === true }; }) }] : []; });
+  const lifts: Lift[] = arr(x.lifts, 40).flatMap(l => { const y = obj(l), ex = exOf(y.ex); return ex ? [{ ex, ...range(y), ...opening(y), sets: arr(y.sets, 30).map(s => { const z = obj(s); return { kg: num(z.kg, 0, 600), reps: num(z.reps, 0, 200), done: z.done === true }; }) }] : []; });
   return { id: safeId(x.id), date: x.date, name: cleanText(x.name, 40) || 'Workout', ...(cleanText(x.routineId, 40) ? { routineId: cleanText(x.routineId, 40) } : {}), start: start ?? 0, ...(end ? { end } : {}), lifts };
 }
 export function cleanTraining(v: unknown): Training {
   const x = obj(v), s = obj(x.setup), days = [...new Set(arr(s.days, 7).filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6))].sort(), t = obj(x.tastes);
   return { ...emptyTraining(),
     setup: days.length && typeof s.start === 'string' && isDay(s.start) ? { days, kit: one(s.kit, ['home', 'dumbbells', 'gym'] as const, 'gym'), level: one(s.level, ['new', 'back', 'steady'] as const, 'new'), mins: num(s.mins, 20, 120) ?? 60, gainKg: num(s.gainKg, 0.5, 20) ?? 4, start: s.start } : null,
-    routines: arr(x.routines, 12).flatMap(r => { const y = obj(r), moves: Move[] = arr(y.moves, 14).flatMap(m => { const z = obj(m), ex = exOf(z.ex); return ex ? [{ ex, sets: num(z.sets, 1, 10) ?? 3, ...range(z) }] : []; }); return moves.length ? [{ id: safeId(y.id), name: cleanText(y.name, 40) || 'Workout', moves }] : []; }),
+    routines: cleanRoutines(x.routines),
     sessions: arr(x.sessions, 3000).flatMap(y => cleanSession(y) ?? []), active: x.active ? cleanSession(x.active) : null, notes: arr(x.notes, 60).map(n => cleanText(n, 200)).filter(Boolean), tastes: { easy: t.easy === true, fussyVeg: t.fussyVeg === true },
     chat: arr(x.chat, 60).flatMap(c => { const y = obj(c), text = typeof y.text === 'string' ? y.text.slice(0, 4000) : ''; return text ? [{ id: safeId(y.id), me: y.me === true, text }] : []; }) };
 }

@@ -14,10 +14,10 @@ const WEEK: [number, string][] = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu']
 
 /** The questions a trainer asks first. */
 export function TrainScreen() {
-  const nav = useNav(), tr = useTraining(), { train, say, ask } = useApp(), old = tr.setup, [s, setS] = useState<TrainSetup>(old ?? { days: [1, 2, 4, 5], kit: 'gym', level: 'back', mins: 60, gainKg: 4, start: dayKey() }), set = (p: Partial<TrainSetup>) => setS(x => ({ ...x, ...p })), n = s.days.length;
+  const nav = useNav(), tr = useTraining(), { train, say, ask } = useApp(), old = tr.setup, [s, setS] = useState<TrainSetup>(old ?? { days: [1, 2, 4, 5], kit: 'gym', level: 'back', mins: 60, gainKg: 4, start: dayKey() }), set = (p: Partial<TrainSetup>) => setS(x => ({ ...x, ...p })), n = s.days.length, mine = tr.routines.some(r => r.own);
   const save = (rebuild: boolean) => { train(() => ({ setup: { ...s, start: old && !rebuild ? old.start : dayKey() }, ...(rebuild ? { routines: buildRoutines(s) } : {}) })); say(rebuild ? 'Your plan is ready' : 'Saved'); nav.goBack(); };
   const build = () => (tr.routines.length ? ask({ title: 'Replace your routine?', body: 'I write a new one from these answers. Your past workouts and weights stay.', yes: 'Write a new plan', run: () => save(true) }) : save(true));
-  return <Page title="Your training" onBack={() => nav.goBack()} footer={<><Btn label={n < 2 ? 'Pick at least 2 days' : 'Write my plan'} disabled={n < 2} onPress={build} />{tr.routines.length > 0 && n > 0 && <Btn small kind="plain" label="Keep my routine, just save these" onPress={() => save(false)} />}</>}>
+  return <Page title="Your training" onBack={() => nav.goBack()} footer={mine ? <><Btn label="Save and keep my routine" disabled={!n} onPress={() => save(false)} /><Btn small kind="plain" label="Write me a new plan instead" disabled={n < 2} onPress={build} /></> : <><Btn label={n < 2 ? 'Pick at least 2 days' : 'Write my plan'} disabled={n < 2} onPress={build} />{tr.routines.length > 0 && n > 0 && <Btn small kind="plain" label="Keep my routine, just save these" onPress={() => save(false)} />}</>}>
     <View style={{ gap: 8 }}><H size={19}>Which days can you train?</H><Wrap>{WEEK.map(([d, l]) => <Chip key={d} label={l} on={s.days.includes(d)} onPress={() => set({ days: s.days.includes(d) ? s.days.filter(x => x !== d) : [...s.days, d].sort() })} />)}</Wrap>
       <T size={14} soft>{n > 5 ? 'Plans use five workouts and rotate. A rest day or two is when you grow.' : n === 4 ? 'Four days hits every muscle twice. A good spot for size.' : 'Three or four is plenty to grow on.'}</T></View>
     <View style={{ gap: 8 }}><H size={19}>How long have you got?</H><Wrap>{[45, 60, 75].map(m => <Chip key={m} label={`${m} min`} on={s.mins === m} onPress={() => set({ mins: m })} />)}</Wrap></View>
@@ -40,17 +40,19 @@ function PickMove({ onPick, onClose }: { onPick: (ex: string) => void; onClose: 
 }
 
 export function RoutineScreen() {
-  const nav = useNav(), t = useTheme(), { id } = useParams<'Routine'>() ?? {}, tr = useTraining(), { train, say } = useApp(), old = tr.routines.find(r => r.id === id), [name, setName] = useState(old?.name ?? ''), [moves, setMoves] = useState<Move[]>(old?.moves ?? []), [pick, setPick] = useState(false);
+  const nav = useNav(), t = useTheme(), { id } = useParams<'Routine'>() ?? {}, tr = useTraining(), { train, say } = useApp(), old = tr.routines.find(r => r.id === id), [name, setName] = useState(old?.name ?? ''), [moves, setMoves] = useState<Move[]>(old?.moves ?? []), [day, setDay] = useState(old?.day), [pick, setPick] = useState(false);
   const edit = (k: number, p: Partial<Move>) => setMoves(m => m.map((x, i) => (i === k ? { ...x, ...p } : x)));
   if (pick) return <PickMove onClose={() => setPick(false)} onPick={ex => { setMoves(m => [...m, moveFor(ex)]); setPick(false); }} />;
-  const save = () => { const r: Routine = { id: old?.id ?? uid(), name: name.trim(), moves: moves.map(m => ({ ...m, hi: Math.max(m.lo, m.hi) })) }; train(x => ({ routines: old ? x.routines.map(y => (y.id === r.id ? r : y)) : [...x.routines, r] })); say(`Saved ${r.name}`); nav.goBack(); };
+  const save = () => { const r: Routine = { id: old?.id ?? uid(), name: name.trim(), ...(day != null ? { day } : {}), ...(old && !old.own ? {} : { own: true }), moves: moves.map(m => ({ ...m, hi: Math.max(m.lo, m.hi) })) }; train(x => ({ routines: old ? x.routines.map(y => (y.id === r.id ? r : y)) : [...x.routines, r] })); say(`Saved ${r.name}`); nav.goBack(); };
   const remove = () => { const before = tr.routines; train(x => ({ routines: x.routines.filter(r => r.id !== old!.id) })); say(`Deleted ${old!.name}`, () => train(() => ({ routines: before }))); nav.goBack(); };
   return <Page title={old ? 'Edit workout' : 'New workout'} onBack={() => nav.goBack()} footer={<><Btn label="Save workout" disabled={!name.trim() || !moves.length} onPress={save} />{old && <Btn small kind="plain" icon={Trash2} label="Delete workout" onPress={remove} />}</>}>
     <Field label="Name" value={name} onChangeText={setName} placeholder="Push, Legs, Upper A" maxLength={40} />
+    <View style={{ gap: 6 }}><T size={14} w="mid" soft>Day</T><Wrap><Chip label="Any" on={day == null} onPress={() => setDay(undefined)} />{WEEK.map(([d, l]) => <Chip key={d} label={l} on={day === d} onPress={() => setDay(d)} />)}</Wrap></View>
     {moves.map((m, k) => <Card key={k + m.ex} style={{ gap: 8, paddingVertical: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}><T w="bold" style={{ flex: 1 }}>{exName(m.ex)}</T>{k > 0 && <IconBtn icon={ArrowUp} label={`Move ${exName(m.ex)} up`} c={t.soft} onPress={() => setMoves(x => { const y = [...x]; [y[k - 1], y[k]] = [y[k], y[k - 1]]; return y; })} />}<IconBtn icon={X} label={`Remove ${exName(m.ex)}`} c={t.soft} onPress={() => setMoves(x => x.filter((_, i) => i !== k))} /></View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Stepper label={`sets of ${exName(m.ex)}`} min={1} max={10} value={m.sets} show={`${m.sets} set${m.sets > 1 ? 's' : ''}`} onChange={sets => edit(k, { sets })} />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}><NumField style={{ flex: 1 }} whole value={m.lo} onChange={v => { if (v) edit(k, { lo: Math.min(100, v) }); }} /><T soft>to</T><NumField style={{ flex: 1 }} whole value={m.hi} onChange={v => { if (v) edit(k, { hi: Math.min(100, v) }); }} /></View></View>
+      <NumField label={m.note ? `Starting weight, ${m.note}` : 'Starting weight'} suffix="kg" value={m.kg ?? null} onChange={v => edit(k, { kg: v && v <= 600 ? v : undefined })} />
       {BY_ID[m.ex] && <T size={14} soft>{BY_ID[m.ex].cue}</T>}</Card>)}
     <Btn kind="soft" icon={Plus} label="Add exercise" onPress={() => setPick(true)} />
     {moves.length > 0 && <T size={14} soft>{`About ${Math.round(moves.reduce((s, m) => s + m.sets * (restFor(m.ex) / 60 + 0.8), 5) / 5) * 5} minutes with rests.`}</T>}
@@ -80,7 +82,7 @@ export function SessionScreen() {
       <T size={14} soft>{err || 'Type a set or say it with the keyboard mic. Or fill in the rows and tick them.'}</T></View>
     {lifts.map((l, k) => { const h = history(l.ex, tr.sessions)[0], s = suggest(l, tr.sessions); return <Card key={k + l.ex} style={{ gap: 8, paddingVertical: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><H size={19}>{exName(l.ex)}</H><T size={14} soft>{`${l.lo} to ${l.hi} reps${h ? `. Last time ${setsText(h.sets)}` : ''}`}</T></View><Btn small kind="plain" label="Swap" onPress={() => setPick(k)} /></View>
-      <T size={14}>{s.why}</T>
+      <T size={14}>{s.why}</T>{l.ex === 'assisted-pull-up' && <T size={14} soft>{BY_ID[l.ex].cue}</T>}
       {l.sets.map((x, j) => <View key={j} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: x.done ? 0.65 : 1 }}><T w="bold" style={{ width: 16 }}>{String(j + 1)}</T>
         <NumField style={{ flex: 1.2 }} suffix="kg" value={x.kg} onChange={kg => setRow(k, j, { kg: kg != null && kg <= 600 ? kg : null })} /><NumField style={{ flex: 1 }} suffix="reps" whole value={x.reps} onChange={reps => setRow(k, j, { reps: reps != null && reps <= 200 ? reps : null })} />
         <IconBtn icon={Check} label={x.done ? `Set ${j + 1} done. Undo` : `Set ${j + 1} done`} bg={x.done ? t.brand : t.brandSoft} c={x.done ? t.onBrand : t.brand} onPress={() => { if (!x.done && !x.reps) return say('Add your reps first'); put(ls => ls.map((y, q) => { if (q !== k) return y; const sets = y.sets.map((z, w) => (w === j ? { ...z, done: !x.done } : z)); return { ...y, sets: x.done ? sets : carry(sets, x.kg) }; })); if (!x.done) setUntil(Date.now() + restFor(l.ex) * 1000); }} /></View>)}

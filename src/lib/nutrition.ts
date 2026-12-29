@@ -50,6 +50,8 @@ export function customFloor(b: Body): number {
   return Math.ceil(Math.max(minKcal(b.sex), under ? burn : burn - 650) / 10) * 10;
 }
 
+/** Most protein that can be set by hand. More than this has no benefit. */
+export const maxProtein = (b: Body) => Math.round(b.weightKg * 3);
 export interface Targets {
   kcal: number; protein: number; carbs: number; fat: number; sat: number; sugars: number; fibre: number; salt: number;
   calcium: number; iron: number; vitC: number; vitD: number;
@@ -74,6 +76,10 @@ export function targetsFor(b: Body): Targets {
       notes.push("You're already slim, so toning means eating slightly more, not less. The extra goes towards muscle.");
     } else if (v >= 27) change = -maintenance * 0.1;
     notes.push('Strength training two or more times a week is what does the toning. Food supports it.');
+  } else if (goal === 'bulk' && b.coach) {
+    // Small on purpose: enough to build muscle, not enough to lose a lean look.
+    change = (v >= 27 ? 0 : Math.min(300, maintenance * 0.1)) + b.coach.adjust;
+    notes.push('Your coach set this for gaining muscle and staying lean. It checks your weigh-ins and food every two weeks and corrects it.');
   } else if (goal === 'bulk') {
     change = Math.min(400, maintenance * (v >= 30 ? 0.05 : 0.12));
     notes.push('Pair this with strength training, or the extra is more likely to be stored as fat.');
@@ -89,7 +95,7 @@ export function targetsFor(b: Body): Targets {
   // Protein is based on weight, capped at the top of the healthy range so it stays realistic.
   const ref = Math.min(b.weightKg, healthyWeight(b.heightCm)[1] * 1.1);
   const perKg = { lose: 1.8, maintain: 1.2, tone: 1.6, bulk: 1.8 }[goal];
-  const protein = Math.round(Math.min(ref * perKg, (kcal * 0.35) / 4));
+  const protein = Math.round(b.customProtein ? Math.min(b.customProtein, maxProtein(b), (kcal * 0.4) / 4) : Math.min(ref * perKg, (kcal * 0.35) / 4));
   const fat = Math.round((kcal * 0.3) / 9);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   return {

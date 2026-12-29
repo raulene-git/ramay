@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MUSCLES } from '../data/exercises';
 import type { Slot } from '../data/recipes';
 import { PRODUCT_BY_ID } from '../data/products';
-import { glance, mealIdeas, recipeFood, review, supplements, timeline, type Tip } from '../lib/coach';
-import { dayKey } from '../lib/nutrition';
+import { coachCheck, coached, glance, mealIdeas, recipeFood, review, supplements, timeline, type Tip } from '../lib/coach';
+import { dayKey, targetsFor } from '../lib/nutrition';
 import { kitchenAmount, recipeNutrients } from '../lib/planner';
-import { easingIn, exName, setsText, startSession, weeklySets, type Routine } from '../lib/training';
+import { DAYS, easingIn, exName, setsText, startSession, weeklySets, type Routine } from '../lib/training';
 import { defaultMeal, useApp, useData, useTraining } from '../store/app';
 import { Bar, Btn, Card, Chip, Field, H, IconBtn, Line, Note, T, Wrap } from '../ui/kit';
 import { Check, ChevronRight, CircleAlert, Dumbbell, Pencil, Plus, Send, Target } from '../ui/icons';
@@ -60,11 +60,11 @@ function TrainingPart() {
     <Btn icon={Dumbbell} label="Build me a plan" onPress={() => nav.navigate('Train')} /><Btn kind="soft" icon={Pencil} label="Add my own routine" onPress={() => nav.navigate('Routine', {})} /><Btn kind="plain" label="Start an empty workout" onPress={() => start(null)} />
     <Note>{'You can also type it in the chat:\nPush: bench 3x8-10, shoulder press 3x10\nPull: lat pulldown 3x10, row 3x10'}</Note></View>;
   return <>
-    {line && <Hero box style={{ gap: 6 }}><T w="mid">{`To gain about ${tr.setup!.gainKg}kg of muscle`}</T><H size={36}>{line.months}</H><T size={15}>{`${line.reasons.length ? line.reasons.join(' ') + ' ' : ''}Expect the first visible change in 6 to 8 weeks. This is an estimate from averages and updates as you log.`}</T></Hero>}
+    {line && <Hero box style={{ gap: 6 }}><T w="mid">{`To gain about ${tr.setup!.gainKg}kg of muscle`}</T><H size={36}>{line.months}</H><T w="mid">{line.when}</T><T size={15}>{`${line.reasons.length ? line.reasons.join(' ') + ' ' : ''}Expect the first visible change in 6 to 8 weeks. This is an estimate from averages and updates as you log.`}</T></Hero>}
     {!tr.setup && <Btn kind="soft" label="Add my training days and get a timeline" onPress={() => nav.navigate('Train')} />}
     {easingIn(tr) && <Note tone="good">First two weeks: one set fewer on each exercise, and stop with 3 reps in the tank. It keeps the soreness down so you make the next session.</Note>}
     <View><H size={20}>Your routine</H>{tr.routines.map(r => <Line key={r.id} style={{ alignItems: 'flex-start', paddingVertical: 12 }}>
-      <View style={{ flex: 1, gap: 2 }}><T w="bold">{r.name}</T>{g.next?.id === r.id && <T size={14} w="mid" c={t.accent}>{`Next, ${g.next.when.toLowerCase()}`}</T>}<T size={14} soft>{r.moves.map(m => exName(m.ex)).join(', ')}</T></View>
+      <View style={{ flex: 1, gap: 2 }}><T w="bold">{r.day != null && r.name !== DAYS[r.day] ? `${DAYS[r.day]}, ${r.name}` : r.name}</T>{g.next?.id === r.id && <T size={14} w="mid" c={t.accent}>{`Next, ${g.next.when.toLowerCase()}`}</T>}<T size={14} soft>{r.moves.map(m => exName(m.ex)).join(', ')}</T></View>
       <IconBtn icon={Pencil} label={`Edit ${r.name}`} c={t.soft} onPress={() => nav.navigate('Routine', { id: r.id })} /><Btn small kind="soft" label="Start" onPress={() => start(r)} /></Line>)}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}><Btn small kind="soft" icon={Plus} label="Add a workout" style={{ flex: 1 }} onPress={() => nav.navigate('Routine', {})} /><Btn small kind="plain" label="Change my plan" style={{ flex: 1 }} onPress={() => nav.navigate('Train')} /></View></View>
     <View style={{ gap: 9 }}><H size={20}>Sets a week</H>{MUSCLES.map(m => <View key={m} accessible accessibilityLabel={`${m}, ${Math.round(v[m])} sets`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><T size={15} style={{ width: 96 }}>{m[0].toUpperCase() + m.slice(1)}</T><View style={{ flex: 1 }}><Bar part={v[m] / 16} colour={v[m] >= 6 ? t.good : t.fat} track={t.line} /></View><T size={15} w="bold" style={{ width: 26, textAlign: 'right' }}>{String(Math.round(v[m]))}</T></View>)}
@@ -78,6 +78,7 @@ function FoodPart() {
   const t = useTheme(), data = useData(), tr = useTraining(), { log, say, train } = useApp(), g = glance(data, tr), [slot, setSlot] = useState<Slot>(() => { const m = defaultMeal(); return m === 'snacks' ? 'dinner' : m; }), [open, setOpen] = useState(''), ideas = mealIdeas(data, tr, slot), sup = supplements(data, tr);
   const taste = (k: 'easy' | 'fussyVeg') => train(x => ({ tastes: { ...x.tastes, [k]: !x.tastes[k] } }));
   return <>
+    <TargetsCard />
     {data.showNumbers && <Note tone="good">{g.proteinLeft > 0 ? `${g.proteinLeft}g of protein to go today, with ${Math.max(0, g.kcalLeft).toLocaleString('en-GB')} kcal to fit it in.` : "You've hit today's protein."}</Note>}
     <View style={{ gap: 12 }}><H size={20}>Meals that get you there</H>
       <Wrap>{(['breakfast', 'lunch', 'dinner', 'snack'] as Slot[]).map(s => <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} on={s === slot} onPress={() => setSlot(s)} />)}</Wrap>
@@ -94,8 +95,21 @@ function FoodPart() {
   </>;
 }
 
+/** What to eat for the goal, who set it, and why it last changed. */
+function TargetsCard() {
+  const nav = useNav(), data = useData(), { setBody, say } = useApp(), b = data.body, x = b && targetsFor(b);
+  if (!b || !x) return <Btn kind="soft" label="Set my goal" onPress={() => nav.navigate('Setup')} />;
+  return <Card style={{ gap: 8, paddingVertical: 16 }}>
+    {data.showNumbers ? <><H size={26}>{`${x.kcal.toLocaleString('en-GB')} kcal, ${x.protein}g protein`}</H><T size={15}>{`With about ${x.carbs}g carbs and ${x.fat}g fat a day. Your food shop uses the same targets.`}</T></> : <T>Your targets are set and shape your food shop.</T>}
+    <T size={15} soft>{b.coach ? b.coach.why ?? 'Set by your coach for gaining muscle while staying lean. Weigh in weekly and it corrects itself every two weeks.' : 'Set from your goal, and fixed until you change it.'}</T>
+    <View style={{ flexDirection: 'row', gap: 8 }}>{!b.coach && <Btn small label="Let the coach set it" style={{ flex: 1 }} onPress={() => { setBody(coached(b)); say('Your coach is on it', () => setBody(b)); }} />}<Btn small kind="plain" label="Change" style={{ flex: 1 }} onPress={() => nav.navigate('Goal')} /></View></Card>;
+}
+
 export function CoachScreen() {
   const nav = useNav(), t = useTheme(), i = useSafeAreaInsets(), [part, setPart] = useState<Part>('today');
+  // Every visit, see whether the fortnightly check wants a change. It rarely does.
+  const data = useData(), { setBody, say } = useApp();
+  useEffect(() => { const b = data.body, c = coachCheck(data); if (b && c) { setBody({ ...b, coach: { on: dayKey(), ...c } }); say('Your coach changed your calories', () => setBody({ ...b, coach: { ...b.coach!, on: dayKey() } })); } }, [data]); // eslint-disable-line
   const go = (to: NonNullable<Tip['go']>) => { if (to === 'meals') setPart('food'); else if (to === 'train') setPart('training'); else if (to === 'setup') nav.navigate('Train'); else if (to === 'goal') nav.navigate('Setup'); else (nav as any).navigate('Tabs', { screen: 'Progress' }); };
   return <ScrollView style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ paddingTop: i.top + 14, paddingHorizontal: PAD, paddingBottom: 40, gap: 20 }} keyboardShouldPersistTaps="handled">
     <View style={{ gap: 4 }}><H size={32}>Coach</H><Wiggle colour={t.accent} thick={3} width={84} /></View>

@@ -60,15 +60,38 @@ export function recipeNutrients(id: string): Nutrients {
 const VEG = new Set(PRODUCTS.filter(p => (p.aisle === 'Fruit & veg' && p.id !== 'potatoes' && p.id !== 'sweet-potatoes') ||
   ['peas', 'mixed-veg', 'frozen-berries', 'chopped-tomatoes', 'sweetcorn', 'kidney-beans', 'chickpeas', 'baked-beans', 'butter-beans'].includes(p.id)).map(p => p.id));
 
+/* ---------- extra protein for one person ---------- */
+/** What can be added to one plate, and the most of it to eat in a day. */
+const BOOSTS: [string, number][] = [['chicken-breast', 200], ['skyr', 300], ['eggs', 171], ['cottage-cheese', 200], ['milk', 500], ['tofu', 200], ['soya-milk', 500]];
+const boostCache = new WeakMap<PlanPerson, Nutrients>();
+/** What a person's extras add to each day. */
+export function boostNutrients(p: PlanPerson): Nutrients {
+  let n = boostCache.get(p);
+  if (!n) { n = (p.boost ?? []).reduce((t, b) => add(t, scale(productNutrients(PRODUCT_BY_ID[b.id]), b.g / 100)), ZERO); boostCache.set(p, n); }
+  return n;
+}
+/** The cheapest extras that cover a daily shortfall, two kinds at most. */
+export function boostsFor(short: number, diet: Diet, store: StoreId, mine: PriceBook = {}): { id: string; g: number }[] {
+  const blocked = blockedTags(diet), out: { id: string; g: number }[] = [];
+  const list = BOOSTS.filter(([id]) => productAllowed(PRODUCT_BY_ID[id], diet, blocked)).map(([id, max]) => { const p = PRODUCT_BY_ID[id], per = (productNutrients(p).protein ?? 0) / 100; return { id, max, per, cost: priceOf(p, store, mine).price / p.pack / per }; }).sort((a, b) => a.cost - b.cost);
+  for (const x of list) { if (short < 4 || out.length === 2) break; const step = PRODUCT_BY_ID[x.id].piece?.g ?? 25, g = Math.min(x.max, Math.ceil(short / x.per / step) * step); out.push({ id: x.id, g }); short -= g * x.per; }
+  return out;
+}
+
 /* ---------- portions ---------- */
 export function portionFor(person: PlanPerson, day: number, plan: Pick<Plan, 'meals' | 'slots'>): number {
   const kcal = plan.meals.filter(m => m.day === day).reduce((t, m) => t + recipeNutrients(m.recipeId).kcal, 0);
   if (!kcal) return 1;
-  const want = person.kcal * plan.slots.reduce((t, s) => t + SHARE[s], 0);
+  const want = person.kcal * plan.slots.reduce((t, s) => t + SHARE[s], 0) - boostNutrients(person).kcal;
   return Math.round(Math.min(MAX_X, Math.max(MIN_X, want / kcal)) * 20) / 20;
 }
 export function dayNutrients(person: PlanPerson, day: number, plan: Pick<Plan, 'meals' | 'slots'>): Nutrients {
-  return scale(plan.meals.filter(m => m.day === day).reduce((t, m) => add(t, recipeNutrients(m.recipeId)), ZERO), portionFor(person, day, plan));
+  return add(scale(plan.meals.filter(m => m.day === day).reduce((t, m) => add(t, recipeNutrients(m.recipeId)), ZERO), portionFor(person, day, plan)), boostNutrients(person));
+}
+/** Average protein a day against what they need from these meals. */
+export function proteinCheck(person: PlanPerson, plan: Pick<Plan, 'meals' | 'slots' | 'days'>): { got: number; want: number; short: number } {
+  let got = 0; for (let d = 0; d < plan.days; d++) got += dayNutrients(person, d, plan).protein ?? 0;
+  got /= plan.days; const want = person.protein * plan.slots.reduce((t, s) => t + SHARE[s], 0); return { got, want, short: Math.max(0, want - got) };
 }
 
 /* ---------- shopping list ---------- */
@@ -81,6 +104,7 @@ export function buildShop(plan: Pick<Plan, 'meals' | 'slots' | 'people' | 'days'
     const x = plan.people.reduce((t, p) => t + portionFor(p, d, plan), 0);
     for (const m of plan.meals) if (m.day === d) for (const [id, g] of RECIPE_BY_ID[m.recipeId].ing) need.set(id, (need.get(id) ?? 0) + g * x);
   }
+  for (const p of plan.people) for (const b of p.boost ?? []) need.set(b.id, (need.get(b.id) ?? 0) + b.g * plan.days);
   const lines: ShopLine[] = [...need].map(([id, grams]) => {
     const product = PRODUCT_BY_ID[id], { price, kind } = priceOf(product, store, mine), have = plan.have.includes(id);
     const packs = have ? 0 : Math.max(1, Math.ceil(grams / product.pack - SHORT));
@@ -115,10 +139,11 @@ function scorer(req: PlanRequest, mine: PriceBook) {
     return [r.id, { idx: r.ing.map(([id]) => at.get(id)!), g: r.ing.map(([, g]) => g), kcal: n.kcal, protein: n.protein ?? 0, salt: n.salt ?? 0,
       veg: r.ing.reduce((t, [id, g]) => t + (VEG.has(id) ? g : 0), 0), loved: r.ing.some(([id]) => req.diet.loved.includes(id)) }] as const;
   }));
+  const extra = new Float64Array(N), boost = req.people.map(p => { for (const b of p.boost ?? []) extra[at.get(b.id)!] += b.g * req.days; const n = boostNutrients(p); return { kcal: n.kcal, protein: n.protein ?? 0 }; });
   const covered = req.slots.reduce((t, x) => t + SHARE[x], 0), cap = req.budget * CUSHION, per = req.slots.length, need = new Float64Array(N);
   /** meals are ordered day by day, slot by slot */
   return (meals: PlanMeal[]): { score: number; total: number } => {
-    need.fill(0); let s = 0;
+    need.set(extra); let s = 0;
     for (let d = 0; d < req.days; d++) {
       let kcal = 0, protein = 0, salt = 0, veg = 0;
       for (let k = d * per; k < (d + 1) * per; k++) {
@@ -126,9 +151,9 @@ function scorer(req: PlanRequest, mine: PriceBook) {
         for (let j = d * per; j < k; j++) if (meals[j].recipeId === meals[k].recipeId) s += 12;      // same thing twice in a day
       }
       let sum = 0;
-      for (const p of req.people) {
-        const want = p.kcal * covered, x = Math.round(Math.min(MAX_X, Math.max(MIN_X, want / kcal)) * 20) / 20; sum += x;
-        s += Math.max(0, p.protein * covered - protein * x) * 0.12 + Math.max(0, 400 * covered - veg * x) * 0.008
+      for (let q = 0; q < req.people.length; q++) {
+        const p = req.people[q], want = p.kcal * covered - boost[q].kcal, x = Math.round(Math.min(MAX_X, Math.max(MIN_X, want / kcal)) * 20) / 20; sum += x;
+        s += Math.max(0, p.protein * covered - boost[q].protein - protein * x) * 0.12 + Math.max(0, 400 * covered - veg * x) * 0.008
           + (Math.abs(kcal * x - want) / p.kcal) * 25 + Math.max(0, x - 1.5) * 5 + Math.max(0, salt * x - 6) * 0.6;
       }
       for (let k = d * per; k < (d + 1) * per; k++) { const r = info.get(meals[k].recipeId)!; for (let j = 0; j < r.idx.length; j++) need[r.idx[j]] += r.g[j] * sum; }
@@ -169,14 +194,26 @@ export function makePlan(req: PlanRequest, mine: PriceBook = {}, seed = Date.now
   return { ok: true, score: bestC.score, meals: best, total: bestC.total, overBy: Math.max(0, Math.round((bestC.total - req.budget) * 100) / 100) };
 }
 
-export interface ShopPick { store: StoreId; meals: PlanMeal[]; total: number; overBy: number; score: number }
+/** Plans the week, then adds extra protein for anyone the shared meals leave short, as long as the budget holds. */
+export function planWeek(req: PlanRequest, mine: PriceBook = {}, seed = Date.now(), rounds = 2600): PlanResult & { people: PlanPerson[] } {
+  let people = req.people.map(({ boost: _, ...p }): PlanPerson => p), best = makePlan({ ...req, people }, mine, seed, rounds); if (!best.ok) return { ...best, people };
+  for (let pass = 0; pass < 2; pass++) {
+    const now = { ...req, meals: best.meals }, checks = people.map(p => proteinCheck(p, now)); if (checks.every(c => c.short < Math.max(4, c.want * 0.04))) break;
+    const next = people.map((p, i): PlanPerson => { const { boost: _, ...plain } = p, had = boostNutrients(p).protein ?? 0; return checks[i].short < 4 ? p : { ...plain, boost: boostsFor((checks[i].short + had) * 1.08, p.diet ?? req.diet, req.store, mine) }; });
+    const r = makePlan({ ...req, people: next }, mine, seed + pass + 1, rounds); if (!r.ok || r.overBy > best.overBy) break;
+    people = next; best = r;
+  }
+  return { ...best, people };
+}
+
+export interface ShopPick { store: StoreId; people: PlanPerson[]; meals: PlanMeal[]; total: number; overBy: number; score: number }
 /**
  * Plans the same week at each shop and puts the best first. Shops inside the budget always beat ones over it.
  * Among those, the winner gives the best mix of protein, veg, variety and price; over budget, the cheapest wins.
  */
 export function recommendShop(req: PlanRequest, shops: StoreId[], mine: PriceBook = {}, seed = Date.now()): { ok: true; picks: ShopPick[] } | { ok: false; slot: Slot } {
   const picks: ShopPick[] = [];
-  for (const store of shops) { const r = makePlan({ ...req, store }, mine, seed, 1600); if (!r.ok) return r; picks.push({ store, meals: r.meals, total: r.total, overBy: r.overBy, score: r.score }); }
+  for (const store of shops) { const r = planWeek({ ...req, store }, mine, seed, 1600); if (!r.ok) return r; picks.push({ store, people: r.people, meals: r.meals, total: r.total, overBy: r.overBy, score: r.score }); }
   return { ok: true, picks: picks.sort((a, b) => (a.overBy > 0 || b.overBy > 0 ? a.overBy - b.overBy : a.score - b.score)) };
 }
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { readBackup } from '../src/lib/backup';
-import { brief, glance, mealIdeas, reply, review, supplements, timeline } from '../src/lib/coach';
+import { brief, coachCheck, coached, glance, mealIdeas, reply, review, supplements, timeline } from '../src/lib/coach';
 import { fromPack, toPack } from '../src/lib/code';
 import { LOCAL_FOODS } from '../src/lib/foods';
-import { shiftDay, targetsFor } from '../src/lib/nutrition';
-import { buildRoutines, emptyTraining, findExercise, finished, logInto, nextUp, parseRoutine, parseSets, records, startSession, suggest, weeklySets, type Session, type Training } from '../src/lib/training';
+import { shiftDay, targetsFor, maxProtein } from '../src/lib/nutrition';
+import { buildRoutines, emptyTraining, findExercise, finished, logInto, nextUp, parseRoutine, parseSets, records, startSession, suggest, weeklySets, withRoutines, type Session, type Training } from '../src/lib/training';
 import type { Body, DayLog, Diet, Food } from '../src/lib/types';
-import { RECIPE_BY_ID, recipeNutrients } from '../src/lib/planner';
+import { RECIPE_BY_ID, buildShop, dayNutrients, planWeek, proteinCheck, recipeNutrients, type PlanRequest } from '../src/lib/planner';
 
 const today = '2026-12-28', body: Body = { sex: 'male', age: 23, heightCm: 180, weightKg: 72, activity: 'moderate', goal: 'bulk', pace: 'gentle' }, diet: Diet = { style: 'everything', avoid: ['fish'], loved: [], never: [] };
 const food = (kcal: number, protein: number, name = 'Meal'): Food => ({ id: 'my:' + name, name, src: 'custom', basis: 'portion', servings: [], n: { kcal, protein, carbs: 0, sugars: 0, fat: 0, sat: 0, fibre: 25, salt: 3, calcium: null, iron: null, vitC: null, vitD: null } });
@@ -26,7 +26,7 @@ describe('typed sets', () => {
   ] as const)('%s', (q, ex, sets) => expect(parseSets(q)).toEqual({ ex, sets }));
   it('uses the current exercise when none is named', () => { expect(parseSets('60x8', 'bench')).toEqual({ ex: 'bench', sets: S(60, 8) }); expect(parseSets('60kg 8 8', 'bench')?.sets).toHaveLength(2); });
   it('leaves questions and chatter alone', () => { for (const q of ['how heavy should I bench?', 'I weigh 72kg and feel good', 'hello', 'I slept 8 hours', '']) expect(parseSets(q), q).toBeNull(); });
-  it('finds exercises by everyday names', () => { for (const [q, id] of [['push ups', 'press-up'], ['RDLs', 'rdl'], ['side raises', 'lateral-raise'], ['tricep pushdowns', 'pushdown'], ['hammer curls', 'hammer'], ['chin ups', 'pull-up'], ['incline bench', 'incline-db'], ['hamstring curls', 'leg-curl'], ['bulgarians', 'split-squat'], ['squats', 'squat']]) expect(findExercise(q)?.id, q).toBe(id); });
+  it('finds exercises by everyday names', () => { for (const [q, id] of [['push ups', 'press-up'], ['RDLs', 'rdl'], ['side raises', 'lateral-raise'], ['tricep pushdowns', 'pushdown'], ['hammer curls', 'hammer'], ['chin ups', 'pull-up'], ['incline bench', 'incline-db'], ['hamstring curls', 'leg-curl'], ['bulgarians', 'split-squat'], ['squats', 'squat'], ['Cable crunches', 'cable-crunch'], ['bench presses', 'bench'], ['Dumbbell hammer curls', 'hammer'], ['Hanging knee raises', 'leg-raise'], ['pec deck', 'machine-fly']]) expect(findExercise(q)?.id, q).toBe(id); });
 });
 
 describe('routines', () => {
@@ -100,5 +100,63 @@ describe('copy and paste', () => {
     const t = planned({ sessions: [session(today, 'bench', [[60, 8]])], notes: ['Hi'] }), wrap = (d: object) => JSON.stringify({ app: 'ramay', data: { body, ...d } });
     expect(readBackup(wrap({ training: t }))!.training).toEqual(t); expect(readBackup(wrap({}))).not.toHaveProperty('training');
     expect(readBackup(wrap({ training: { routines: [{ name: 'x', moves: [{ ex: '__proto__', sets: 3 }, { ex: 'bench', sets: 1e9 }] }] } }))!.training!.routines[0].moves).toEqual([{ ex: 'bench', sets: 3, lo: 8, hi: 12 }]);
+  });
+});
+
+describe('a routine pasted as a table', () => {
+  const r = parseRoutine(`Monday push
+Exercise Sets × reps Starting weight
+Incline dumbbell press 4 × 6–10 20–24kg each
+Machine chest press 3 × 8–12 35–40kg
+Seated DB shoulder press 3 × 8–12 12–16kg each
+Dumbbell lateral raises 4 × 12–15 5–8kg each
+Cable chest fly 2 × 12–15 Moderate
+Triceps pushdowns 3 × 10–15 12–15kg
+
+
+Wednesday pull
+
+Exercise Sets × reps Starting weight
+Lat pulldown 3 × 8–12 40–45kg
+Chest-supported row 3 × 8–12 10–15kg per side
+Seated cable row 3 × 10–12 Moderate
+Reverse pec deck 3 × 12–15 20–25kg
+EZ bar curls 3 × 8–12 15–20kg
+Dumbbell hammer curls 3 × 10–12 8–10kg each
+
+Thursday
+Assisted pull-ups 3 × 6–10 As needed
+Machine chest fly 3 × 10–15 40–45kg
+Cable lateral raises 4 × 12–20 Light
+Bulgarian split squats 2 × 10 each leg Bodyweight`);
+  it('keeps days, exercises, ranges and starting weights', () => {
+    expect(r.map(x => [x.name, x.day, x.moves.length])).toEqual([['Push', 1, 6], ['Pull', 3, 6], ['Thursday', 4, 4]]);
+    expect(r[0].moves[0]).toEqual({ ex: 'incline-db', sets: 4, lo: 6, hi: 10, kg: 20, note: '20 to 24kg each' });
+    expect(r.flatMap(x => x.moves.map(m => m.ex))).toEqual(['incline-db', 'chest-press', 'db-press', 'lateral-raise', 'cable-fly', 'pushdown', 'lat-pulldown', 'chest-row', 'cable-row', 'reverse-pec-deck', 'ez-curl', 'hammer', 'assisted-pull-up', 'machine-fly', 'cable-lateral', 'split-squat']);
+  });
+  const t = { ...planned(), ...withRoutines(planned(), r) } as Training;
+  it('comes up on its own weekday, with every set and the starting weight', () => {
+    expect(t.setup!.days).toEqual([1, 3, 4]); expect(nextUp(t, '2026-12-29')).toMatchObject({ date: '2026-12-30', routine: { name: 'Pull' } }); expect(nextUp({ ...t, sessions: [session('2026-12-30', 'bench', [[1, 1]])] }, '2026-12-30')).toMatchObject({ date: '2026-12-31' });
+    const s = startSession(t, r[0], today); expect(s.lifts[0].sets).toHaveLength(4); expect(s.lifts[0].sets[0]).toMatchObject({ kg: 20, reps: 6 });
+  });
+  it('treats help on assisted pull-ups as something to lose', () => { const m = { ex: 'assisted-pull-up', lo: 6, hi: 10 }; expect(suggest(m, [session('a', m.ex, [[30, 10], [30, 10]])])).toMatchObject({ kg: 25, reps: 6 }); });
+  it('travels in a code and survives a backup', () => {
+    const p = fromPack(toPack({ meals: {}, routines: r, protein: 150, coach: true, setup }))!; expect(p).toMatchObject({ protein: 150, coach: true, setup }); expect(p.routines).toEqual(r);
+    expect(readBackup(JSON.stringify({ app: 'ramay', data: { body: { ...coached(body, today), customProtein: 150 }, training: t } }))).toMatchObject({ body: { customProtein: 150, coach: { on: today, adjust: 0 } }, training: { routines: r } });
+  });
+});
+
+describe('coach-run targets', () => {
+  const b = { ...coached(body, shiftDay(today, -21)), customProtein: 150 }, x = targetsFor(b), weights = (perWeek: number) => [21, 14, 7, 0].map(n => ({ date: shiftDay(today, -n), kg: 72 + ((21 - n) / 7) * perWeek }));
+  it('aims for a small surplus and the protein asked for', () => { expect(x.protein).toBe(150); expect(x.kcal - x.maintenance).toBeGreaterThan(200); expect(x.kcal - x.maintenance).toBeLessThanOrEqual(305); expect(targetsFor({ ...b, customProtein: 390 }).protein).toBeLessThanOrEqual(maxProtein(b)); });
+  it('corrects itself only when the log supports it', () => {
+    const go = (perWeek: number, kcal: number, days = 14) => coachCheck(data({ body: b, weights: weights(perWeek), diary: diaryOf(food(kcal, 150), days) }), today)?.adjust ?? null;
+    expect(go(0, x.kcal)).toBe(150); expect(go(0, x.kcal - 500)).toBeNull(); expect(go(0.2, x.kcal)).toBeNull(); expect(go(0.6, x.kcal)).toBe(-150); expect(go(0, x.kcal, 3)).toBeNull();
+    expect(coachCheck(data({ body: { ...b, coach: { on: shiftDay(today, -5), adjust: 0 } }, weights: weights(0), diary: diaryOf(food(x.kcal, 150), 14) }), today)).toBeNull();
+  });
+  it('gets one person to 150g without breaking the budget or the other person\'s diet', () => {
+    const veg: Diet = { style: 'vegetarian', avoid: [], loved: [], never: [] }, req: PlanRequest = { store: 'aldi', budget: 50, days: 7, slots: ['breakfast', 'lunch', 'dinner', 'snack'], maxMins: 30, diet: { ...veg, avoid: ['fish'] }, have: [], people: [{ id: 'a', name: 'A', kcal: 2700, protein: 150, diet }, { id: 'b', name: 'B', kcal: 1900, protein: 80, diet: veg }] };
+    const r = planWeek(req, {}, 7); if (!r.ok) throw new Error(); const plan = { ...req, people: r.people, meals: r.meals }, shop = buildShop(plan);
+    expect(shop.total).toBeCloseTo(r.total, 2); expect(r.total).toBeLessThanOrEqual(50); expect(proteinCheck(r.people[0], plan).got).toBeGreaterThan(143); expect(r.people[1].boost?.some(x => x.id === 'chicken-breast') ?? false).toBe(false); expect(Math.abs(dayNutrients(r.people[0], 0, plan).kcal - 2700)).toBeLessThan(200);
   });
 });

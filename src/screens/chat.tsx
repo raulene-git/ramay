@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COACH_RULES, brief, reply, sessionFor, type Act } from '../lib/coach';
 import { uid } from '../lib/nutrition';
 import { EMBEDDED } from '../lib/platform';
-import { logInto, nextUp, parseRoutine, startSession, type ChatLine, type Routine } from '../lib/training';
+import { logInto, nextUp, parseRoutine, startSession, withRoutines, type ChatLine, type Routine } from '../lib/training';
 import { askClaude, copyText } from '../lib/vision';
 import { useApp, useData, useTraining } from '../store/app';
 import { ArrowLeft, Send, Trash2 } from '../ui/icons';
@@ -26,7 +26,7 @@ export function ChatScreen() {
     else if (act) setOffer({ act, asked: said });
   };
   useEffect(() => { if (first && !ran.current) { ran.current = true; send(first); } return () => stop.current?.abort(); }, []); // eslint-disable-line
-  const useRoutines = (r: Routine[]) => { const before = useApp.getState().data!.training?.routines ?? []; train(() => ({ routines: r })); setOffer(null); add([false, 'Saved. Find it under Training, and say "start" when you get to the gym.']); say('Routine saved', () => train(() => ({ routines: before }))); };
+  const useRoutines = (r: Routine[]) => { const { routines: before, setup } = useApp.getState().data!.training ?? tr; train(x => withRoutines(x, r)); setOffer(null); add([false, 'Saved. Find it under Training, and say "start" when you get to the gym.']); say('Routine saved', () => train(() => ({ routines: before, setup }))); };
   const prompt = (q: string) => `${COACH_RULES}\n\nTHE LOG\n${brief(data, tr)}\n\nTHEIR QUESTION\n${q}`;
   const claude = async (q: string) => {
     if (!EMBEDDED) { const ok = await copyText(prompt(q)); setCopied(true); say(ok ? 'Copied. Paste it into Claude' : 'Copying was blocked on this phone'); return; }

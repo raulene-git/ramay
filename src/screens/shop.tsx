@@ -6,7 +6,7 @@ import { AISLES, PRICE_DATE, PRODUCTS, STORES, type StoreId } from '../data/prod
 import type { Slot } from '../data/recipes';
 import { EMBEDDED } from '../lib/platform';
 import { dayKey, uid } from '../lib/nutrition';
-import { RECIPE_BY_ID, buildShop, compareStores, SHARE, dayNutrients, gbp, kitchenAmount, makePlan, mergeDiets, recommendShop, portionFor, recipeNutrients, shopAsText, swapsFor, type ShopLine } from '../lib/planner';
+import { RECIPE_BY_ID, buildShop, compareStores, SHARE, dayNutrients, gbp, kitchenAmount, boostsFor, planWeek, priceOf, proteinCheck, mergeDiets, recommendShop, portionFor, recipeNutrients, shopAsText, swapsFor, type ShopLine } from '../lib/planner';
 import { PRODUCT_BY_ID } from '../data/products';
 import type { Food, Meal, Plan, PlanMeal, PlanPerson } from '../lib/types';
 import { useApp, useData } from '../store/app';
@@ -46,7 +46,7 @@ export function PlannerScreen() {
   const [on, setOn] = useState<string[]>(ready.map(a => a.id)), [guests, setGuests] = useState<PlanPerson[]>([]), [adding, setAdding] = useState(false), [gName, setGName] = useState(''), [gKcal, setGKcal] = useState<number | null>(2000);
   const [store, setStore] = useState<StoreId>(home.store), [auto, setAuto] = useState(home.auto), [shops, setShops] = useState<StoreId[]>(home.shops), [budget, setBudget] = useState<number | null>(home.budget), [days, setDays] = useState(7), [slots, setSlots] = useState<Slot[]>(['breakfast', 'lunch', 'dinner', 'snack']), [mins, setMins] = useState(40), [have, setHave] = useState<string[]>(home.have), [showHave, setShowHave] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
   const flip = <V,>(xs: V[], x: V) => (xs.includes(x) ? xs.filter(y => y !== x) : [...xs, x]);
-  const chosen = ready.filter(a => on.includes(a.id)), people: PlanPerson[] = [...chosen.map(a => ({ id: a.id, name: a.name, kcal: a.ready ? a.kcal : 2000, protein: a.ready ? a.protein : 60 })), ...guests];
+  const chosen = ready.filter(a => on.includes(a.id)), people: PlanPerson[] = [...chosen.map(a => ({ id: a.id, name: a.name, kcal: a.ready ? a.kcal : 2000, protein: a.ready ? a.protein : 60, diet: a.diet })), ...guests];
   const build = () => {
     setBusy(true); setMsg('');
     setTimeout(() => {
@@ -56,7 +56,7 @@ export function PlannerScreen() {
       const best = r.picks[0], fits = r.picks.filter(x => !x.overBy), rest = fits.filter(x => x !== best).map(x => storeName(x.store));
       const why = !auto || shops.length < 2 ? undefined : best.overBy ? `None of your shops can feed everyone for ${gbp(budget!)}. ${storeName(best.store)} gets closest.`
         : `${storeName(best.store)} gives you the best mix of protein, veg and variety for ${gbp(budget!)}. ${rest.length ? `With different meals, ${rest.join(', ')} could fit too.` : 'No other shop on your list fits the budget.'}`;
-      const plan: Plan = { ...req, store: best.store, id: uid(), createdAt: new Date().toISOString(), meals: best.meals, ticked: [], why, pick: best.store };
+      const plan: Plan = { ...req, people: best.people, store: best.store, id: uid(), createdAt: new Date().toISOString(), meals: best.meals, ticked: [], why, pick: best.store };
       setHome({ store: best.store, budget: budget!, have, auto, shops }); savePlan(plan); nav.replace('Plan', { id: plan.id });
     }, 60);
   };
@@ -85,20 +85,25 @@ export function PlannerScreen() {
 }
 
 export function PlanScreen() {
-  const nav = useNav(), t = useTheme(), { id } = useParams<'Plan'>(), { home, say } = useApp(), plan = home.plans.find(p => p.id === id), [tab, setTab] = useState<'meals' | 'list'>('meals'), [edit, setEdit] = useState<string | null>(null), [busy, setBusy] = useState(false), [day, setDay] = useState(0);
+  const nav = useNav(), t = useTheme(), { id } = useParams<'Plan'>(), { home, accounts, say } = useApp(), plan = home.plans.find(p => p.id === id), [tab, setTab] = useState<'meals' | 'list'>('meals'), [edit, setEdit] = useState<string | null>(null), [busy, setBusy] = useState(false), [day, setDay] = useState(0);
   const shop = useMemo(() => plan && buildShop(plan, home.prices), [plan, home.prices]), stores = useMemo(() => (plan ? compareStores(plan, home.prices) : []), [plan, home.prices]);
   if (!plan || !shop) return <Page title="Shop" onBack={() => nav.goBack()}><Note>This shop has been deleted.</Note></Page>;
   const over = shop.total - plan.budget, buy = shop.lines.filter(l => !l.have), ticked = buy.filter(l => plan.ticked.includes(l.product.id));
   const inBasket = ticked.reduce((s, l) => s + l.cost, 0), cheapest = stores[0];
   // Saving puts a plan first in the list, so update in place instead.
   const update = (p: Partial<Plan>) => useApp.setState(s => ({ home: { ...s.home, plans: s.home.plans.map(x => (x.id === plan.id ? { ...x, ...p } : x)) } }));
-  const again = () => { setBusy(true); setTimeout(() => { const before = plan.meals, r = makePlan(plan, home.prices); setBusy(false); if (r.ok) { update({ meals: r.meals, ticked: [] }); say('New meals chosen', () => update({ meals: before })); } }, 60); };
+  // People as they are now, so a changed target reaches the shop.
+  const fresh = plan.people.map(p => { const a = accounts.find(x => x.id === p.id); return a?.ready ? { ...p, kcal: a.kcal, protein: a.protein, diet: a.diet } : p; }), moved = fresh.filter((p, k) => Math.abs(p.kcal - plan.people[k].kcal) > 20 || Math.abs(p.protein - plan.people[k].protein) > 3);
+  const low = plan.people.map(p => ({ p, c: proteinCheck(p, plan) })).filter(x => x.c.short > x.c.want * 0.06);
+  const again = () => { setBusy(true); setTimeout(() => { const { meals: before, people: had } = plan, r = planWeek({ ...plan, people: fresh }, home.prices); setBusy(false); if (r.ok) { update({ meals: r.meals, people: r.people, ticked: [] }); say('New meals chosen', () => update({ meals: before, people: had })); } }, 60); };
   const share = async () => { if (Platform.OS === 'web') { const w = globalThis as any; if (!EMBEDDED && w.navigator.share) { try { await w.navigator.share({ text: shopAsText(plan, shop) }); return; } catch (e: any) { if (e?.name === 'AbortError') return; } } try { await (globalThis as any).navigator.clipboard.writeText(shopAsText(plan, shop)); say('List copied, ready to paste'); } catch { say('Sharing works in the phone app.'); } return; } try { await Share.share({ message: shopAsText(plan, shop) }); } catch { say("The list couldn't be shared. Try again."); } };
   return <Page title={`${storeName(plan.store)} shop`} onBack={() => nav.goBack()} right={<IconBtn icon={Share2} label="Share the list" onPress={() => void share()} />}
     footer={tab === 'list' ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><View><T w="bold">{`${ticked.length} of ${buy.length} in the basket`}</T><T size={14} soft>{`${gbp(Math.max(0, shop.total - inBasket))} still to come`}</T></View><Ticket price={inBasket} size={26} /></View> : undefined}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}><Ticket price={shop.total} size={44} />
       <View style={{ flex: 1 }}><T w="bold">{over > 0 ? `${gbp(over)} over your ${gbp(plan.budget)}` : `${gbp(-over)} under your ${gbp(plan.budget)}`}</T><T size={14} soft>{`${gbp(shop.total / plan.people.length / plan.days)} each a day`}</T></View></View>
     {plan.why && plan.pick === plan.store && <Note tone="good">{plan.why}</Note>}
+    {moved.length > 0 && <View style={{ gap: 8 }}><Note>{`${moved.map(p => p.name).join(' and ')} ${moved.length > 1 ? 'have' : 'has'} new targets since this shop was planned.`}</Note><Btn small kind="soft" busy={busy} label="Plan it again with the new targets" onPress={again} /></View>}
+    {!moved.length && low.map(({ p, c }) => <Note key={p.id}>{`This budget gets ${p.name} about ${Math.round(c.got)}g of protein a day, not ${Math.round(c.want)}g. Roughly ${gbp(boostsFor(c.short, p.diet ?? plan.diet, plan.store, home.prices).reduce((s, b) => { const x = PRODUCT_BY_ID[b.id]; return s + (priceOf(x, plan.store, home.prices).price * b.g * plan.days) / x.pack; }, 0))} more would cover it.`}</Note>)}
     {over > 0 && <Note>{`This is about as low as Ramay can go while still giving everyone enough to eat. It won't shrink portions to fit.${cheapest.total < plan.budget ? ` ${cheapest.name} would come to ${gbp(cheapest.total)}.` : ' Try fewer days, or tick what you already have.'}`}</Note>}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -PAD, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: PAD, gap: 8 }}>
       {stores.map(s => <Chip key={s.id} label={`${s.name} ${s.own ? '' : '~'}${gbp(s.total)}`} on={s.id === plan.store} onPress={() => update({ store: s.id })} />)}</ScrollView>
@@ -121,8 +126,9 @@ function PersonDay({ p, plan, day }: { p: PlanPerson; plan: Plan; day: number })
   const t = useTheme(), numbers = useData().showNumbers, a = useApp(s => s.accounts.find(x => x.id === p.id)), n = dayNutrients(p, day, plan), share = plan.slots.reduce((s, x) => s + SHARE[x], 0), whole = share > 0.99;
   const rows: [string, number, number, string, string][] = [['Calories', n.kcal, p.kcal * share, '', t.accent], ['Protein', n.protein ?? 0, p.protein * share, 'g', t.brand]], f = (v: number) => Math.round(v).toLocaleString('en-GB');
   return <Card style={{ paddingVertical: 14, gap: 10 }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Avatar a={{ name: p.name, colour: a?.colour ?? '#56675B' }} size={36} /><H size={19} style={{ flex: 1 }}>{p.name}</H>{numbers && <View style={{ alignItems: 'flex-end' }}><T w="bold">{`Needs ${f(p.kcal)} kcal`}</T></View>}</View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Avatar a={{ name: p.name, colour: a?.colour ?? '#56675B' }} size={36} /><H size={19} style={{ flex: 1 }}>{p.name}</H>{numbers && <View style={{ alignItems: 'flex-end' }}><T w="bold">{`${f(p.kcal)} kcal, ${f(p.protein)}g protein`}</T></View>}</View>
     {numbers ? <><Wiggle />{rows.map(([l, got, want, u, c]) => <View key={l} style={{ gap: 5 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T w="mid">{l}</T><T><T w="bold">{f(got)}</T>{` of ${f(want)}${u}`}</T></View><Bar part={got / want} colour={c} track={t.line} height={9} /></View>)}
+      {p.boost?.map(b => <T key={b.id} size={15}>{`Includes ${kitchenAmount(PRODUCT_BY_ID[b.id], b.g)} ${PRODUCT_BY_ID[b.id].piece ? '' : `of ${PRODUCT_BY_ID[b.id].name.toLowerCase()} `}a day just for ${p.name}, on top of the shared meals.`}</T>)}
       {!whole && <T size={14} soft>{`These meals cover about ${Math.round(share * 100)}% of the day.`}</T>}</> : <T size={15} soft>Portions are sized for their goal.</T>}
   </Card>;
 }

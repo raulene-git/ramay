@@ -6,7 +6,7 @@ import type { AccountData } from '../store/app';
 import { dayKey, shiftDay, sumEntries, targetsOr } from './nutrition';
 import { eligible, recipeNutrients } from './planner';
 import { bestOf, exName, findExercise, history, nextUp, parseRoutine, parseSets, routineText, setsText, stalled, startSession, suggest, weeklySets, type Level, type Routine, type Training } from './training';
-import type { DayLog, Food } from './types';
+import type { Body, DayLog, Food } from './types';
 import { MEALS } from './types';
 
 /** The coach. It works on the phone from what has been logged, using rules, so it's free and needs no signal. Nothing here calls Claude. */
@@ -30,6 +30,21 @@ export function recent(d: Data, days: number, today = dayKey()) {
 }
 const PLANTS = /apple(?! pie)|banana|berr(y|ies)|orange(?!.*squash)|clementine|satsuma|grape|melon|mango|pear\b|peach|plum|pineapple|kiwi|broccoli|carrot|\bpeas?\b|sweetcorn|spinach|kale|cabbage|salad|lettuce|tomato(?!.*ketchup)|pepper(s|,)|cucumber|courgette|mushroom|onion(?! rings)|green beans|cauliflower|sprouts|vegetable|avocado|baked beans|lentil|chickpea|kidney bean/i;
 const FISH = /salmon|tuna|cod\b|haddock|mackerel|sardine|trout|herring|kipper|anchov|prawn|fish/i;
+
+/** Hands the calorie target to the coach, aimed at muscle gain without losing leanness. */
+export const coached = (b: Body, today = dayKey()): Body => { const { customKcal: _, ...rest } = b; return { ...rest, goal: 'bulk', coach: b.coach ?? { on: today, adjust: 0 } }; };
+/**
+ * Every two weeks, compares how fast weight is moving with a lean pace (about 0.1 to 0.5% of bodyweight a week) and moves the target by 150 kcal.
+ * It only acts when there are enough weigh-ins and food logs to trust.
+ */
+export function coachCheck(d: Data, today = dayKey()): { adjust: number; why: string } | null {
+  const c = d.body?.coach; if (!d.body || !c || dayNo(today) - dayNo(c.on) < 14) return null;
+  const ws = d.weights.filter(w => w.date >= c.on && w.date <= today), w = recent(d, 14, today); if (ws.length < 3 || w.n < 5 || dayNo(ws[ws.length - 1].date) - dayNo(ws[0].date) < 12) return null;
+  const xs = ws.map(p => dayNo(p.date)), mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ws.reduce((a, p) => a + p.kg, 0) / ws.length, week = (xs.reduce((a, x, i) => a + (x - mx) * (ws[i].kg - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0)) * 7, pct = (week / my) * 100, target = targetsOr(d.body).kcal;
+  // Not gaining because the target isn't being eaten is a different problem, and a higher target won't fix it.
+  const by = pct < 0.1 && w.kcal > target - 150 ? 150 : pct > 0.5 ? -150 : 0, adjust = Math.max(-300, Math.min(600, c.adjust + by)); if (adjust === c.adjust) return null;
+  return { adjust, why: by > 0 ? "Up 150 kcal, because you're hitting your target and your weight isn't climbing." : `Down 150 kcal, because you're gaining about ${week.toFixed(1)}kg a week, faster than lean muscle builds.` };
+}
 
 export interface Tip { id: string; tone: 'fix' | 'missing' | 'good'; title: string; text: string; go?: 'meals' | 'setup' | 'weight' | 'train' | 'goal' }
 const gaining = (d: Data) => !!d.body && targetsOr(d.body).weeklyKg > 0.03;
@@ -93,7 +108,7 @@ export function supplements(d: Data, t: Training, today = dayKey()): { list: Sup
 
 /** Kilos of muscle a month for a man eating and training well. Trials average about 1.5kg over a few months; regaining is quicker, long-trained is slower. */
 const PACE: Record<Level, [number, number]> = { new: [0.4, 0.9], back: [0.6, 1.1], steady: [0.15, 0.35] };
-export interface Timeline { from: number; to: number; months: string; reasons: string[] }
+export interface Timeline { from: number; to: number; months: string; /** "late April to July 2027" style */ when: string; reasons: string[] }
 export function timeline(d: Data, t: Training, today = dayKey()): Timeline | null {
   const s = t.setup; if (!s) return null;
   const reasons: string[] = [], v = weeklySets(t.routines, s.days.length), big = (['chest', 'back', 'shoulders', 'quads', 'hamstrings'] as Muscle[]).map(m => Math.min(10, v[m])), dose = big.reduce((a, b) => a + b, 0) / 50;
@@ -105,7 +120,8 @@ export function timeline(d: Data, t: Training, today = dayKey()): Timeline | nul
   if (w.n >= 4 && w.protein < x.protein * 0.8) { f *= 0.8; reasons.push('Protein is short.'); }
   if (d.body && x.weeklyKg < -0.05) { f *= 0.45; reasons.push('Your goal is weight loss, which slows muscle gain.'); } else if (w.n >= 4 && gaining(d) && w.kcal < x.kcal - 300) { f *= 0.75; reasons.push("You're eating under your target."); }
   const [lo, hi] = PACE[s.level], from = Math.max(1, Math.round(s.gainKg / (hi * f))), to = Math.max(from + 1, Math.round(s.gainKg / (lo * f)));
-  return { from, to, months: to > 30 ? 'More than 2 years' : `${from} to ${to} months`, reasons };
+  const at = (n: number) => { const [y, m, x] = today.split('-').map(Number); return new Date(y, m - 1 + n, Math.min(x, 28)); }, mon = (x: Date) => x.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  return { from, to, when: `Between ${mon(at(from))} and ${mon(at(to))}`, months: to > 30 ? 'More than 2 years' : `${from} to ${to} months`, reasons };
 }
 
 /** Quick meals with plenty of protein that fit the person's food needs and tastes. A different few each day. */
@@ -166,7 +182,7 @@ export function reply(said: string, d: Data, t: Training, today = dayKey()): Ans
   }
   if (lift && has(/how (do|to)|form|technique|cue/)) return { text: `${lift.name}: ${lift.cue}` };
   if (has(/next (workout|session)|when.*(train|gym)|what.*(train|workout)|workout today|gym today/)) return g.next ? { text: `${g.next.name}, ${g.next.when.toLowerCase()}.\n${nextUp(t, today)!.routine.moves.map(m => `${exName(m.ex)} ${m.sets} × ${m.lo} to ${m.hi}`).join('\n')}` } : { text: "You don't have a plan yet. I can build one, or type your own like this:\nPush: bench 3x8-10, shoulder press 3x10", act: { do: 'go', to: 'setup' } };
-  if (has(/how long|how many (weeks|months)|when will i|timeline/)) { const x = timeline(d, t, today); return x ? { text: `About ${x.months.toLowerCase()} for ${t.setup!.gainKg}kg of muscle, if you keep to the plan. ${x.reasons.map(r => r + ' ').join('')}Most people see the first change in 6 to 8 weeks. It's an estimate from averages, so your own may differ.` } : { text: 'Set up your plan first and I can work that out.', act: { do: 'go', to: 'setup' } }; }
+  if (has(/how long|how many (weeks|months)|when will i|timeline|look like (this|that)|\bby (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|summer)/)) { const x = timeline(d, t, today); return x ? { text: `About ${x.months.toLowerCase()} for ${t.setup!.gainKg}kg of muscle, if you keep to the plan. That's ${x.when[0].toLowerCase() + x.when.slice(1)}. ${x.reasons.map(r => r + ' ').join('')}Most people see the first change in 6 to 8 weeks. It's an estimate from averages, so your own may differ.` } : { text: 'Set up your plan first and I can work that out.', act: { do: 'go', to: 'setup' } }; }
   if (has(/supplement|creatine|whey|vitamin|omega/)) { const x = supplements(d, t, today); return { text: `${x.list.length ? x.list.map(i => `${i.name}. ${i.why} ${i.how}`).join('\n\n') : 'Nothing stands out from your log.'}${x.more ? `\n\nLog ${x.more} more full ${x.more === 1 ? 'day' : 'days'} and I can judge the rest.` : ''}\n\nCheck with a pharmacist if you take medicine, are pregnant or have a health condition.` }; }
   if (has(/what (should|can|could) i (eat|cook|have)|meal idea|dinner|lunch|breakfast|recipe|snack/)) { const slot = has(/breakfast/) ? 'breakfast' : has(/lunch/) ? 'lunch' : has(/dinner|tea\b/) ? 'dinner' : has(/snack/) ? 'snack' : undefined, m = mealIdeas(d, t, slot, 3, today); return m.length ? { text: `${num && g.proteinLeft > 10 ? `You have ${g.proteinLeft}g of protein to go today. ` : ''}Try:\n${m.map(r => `${r.name}, ${r.mins} min${num ? `, ${r0(recipeNutrients(r.id).protein ?? 0)}g protein` : ''}`).join('\n')}`, act: { do: 'go', to: 'meals' } } : { text: 'None of my meals fit your food needs for that.' }; }
   if (has(/how am i doing|doing (wrong|bad)|missing|improve|review|feedback|what.*(wrong|better)|be honest/)) { const x = review(d, t, today), bad = x.filter(i => i.tone !== 'good').slice(0, 4), good = x.filter(i => i.tone === 'good').slice(0, 2); return { text: [...bad, ...good].map(i => `${i.title}. ${i.text}`).join('\n\n') }; }

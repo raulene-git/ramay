@@ -4,8 +4,9 @@ import { dayKey, shiftDay, uid } from './nutrition';
 /** Everything about workouts: routines, sessions, what to lift next, and reading typed sets. No screens here, so it can be tested. */
 export interface SetLog { kg: number | null; reps: number | null; done: boolean }
 /** ex is an id from exercises.ts, or "my:Name" for one the person made up. */
-export interface Move { ex: string; sets: number; lo: number; hi: number }
-export interface Routine { id: string; name: string; moves: Move[] }
+export interface Move { ex: string; sets: number; lo: number; hi: number; /** weight for the very first session */ kg?: number; /** their own words, such as "20 to 24kg each" */ note?: string }
+/** day fixes a workout to a weekday, 0 is Sunday. own means they wrote it, so its sets are never cut back. */
+export interface Routine { id: string; name: string; moves: Move[]; day?: number; own?: boolean }
 export interface Lift extends Omit<Move, 'sets'> { sets: SetLog[] }
 export interface Session { id: string; date: string; name: string; routineId?: string; start: number; end?: number; lifts: Lift[] }
 export type Level = 'new' | 'back' | 'steady';
@@ -26,7 +27,7 @@ export const KITS: Record<Kit, { label: string; hint: string }> = {
 
 /* ---------- names ---------- */
 const FULL: Record<string, string> = { ups: 'up', db: 'dumbbell', bb: 'barbell', dumbell: 'dumbbell', pullups: 'pull up', chinups: 'chin up', pushups: 'press up', pushup: 'press up', push: 'press', pullup: 'pull up', chinup: 'chin up', tri: 'tricep', triceps: 'tricep', biceps: 'bicep', lats: 'lat', flye: 'fly', flyes: 'fly', flies: 'fly', delts: 'delt' };
-const toWords = (s: string) => s.toLowerCase().replace(/[^a-z ]+/g, ' ').split(' ').filter(Boolean).flatMap(w => (FULL[w] ?? w).split(' ')).map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+const toWords = (s: string) => s.toLowerCase().replace(/[^a-z ]+/g, ' ').split(' ').filter(Boolean).flatMap(w => (FULL[w] ?? w).split(' ')).map(w => (/(ch|sh|ss)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
 const NAMES = EXERCISES.flatMap(x => [x.name, ...x.aka].map(n => ({ x, w: toWords(n) })));
 /** The exercise someone most likely means, or null. */
 export function findExercise(text: string): Exercise | null {
@@ -84,9 +85,12 @@ export function weeklySets(routines: Routine[], daysAWeek = routines.length): Re
   for (const r of routines) for (const m of r.moves) { const x = BY_ID[m.ex]; if (!x) continue; out[x.main] += m.sets * rounds; x.also.forEach(a => { out[a] += (m.sets * rounds) / 2; }); }
   return out;
 }
-/** Routines take turns. The date is the next training day that hasn't been used yet. */
+export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekday = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
+/** Workouts tied to a weekday come up on it. Otherwise routines take turns. The date is the next training day that hasn't been used yet. */
 export function nextUp(t: Training, today = dayKey()): { routine: Routine; date: string } | null {
   if (!t.routines.length) return null;
+  if (t.routines.some(r => r.day != null)) for (let i = t.sessions.some(s => s.date === today) ? 1 : 0; i < 9; i++) { const date = shiftDay(today, i), routine = t.routines.find(r => r.day === weekday(date)); if (routine) return { routine, date }; }
   const last = t.sessions.find(s => t.routines.some(r => r.id === s.routineId)), at = last ? t.routines.findIndex(r => r.id === last.routineId) + 1 : 0, routine = t.routines[at % t.routines.length];
   const doneToday = t.sessions.some(s => s.date === today), days = t.setup?.days ?? [];
   if (!days.length) return { routine, date: doneToday ? shiftDay(today, 1) : today };
@@ -97,6 +101,8 @@ export function nextUp(t: Training, today = dayKey()): { routine: Routine; date:
 /* ---------- what to lift ---------- */
 const doneSets = (l: Lift) => l.sets.filter(s => s.done && s.reps);
 export const history = (ex: string, sessions: Session[]) => sessions.flatMap(s => { const l = s.lifts.filter(x => x.ex === ex).flatMap(doneSets); return l.length ? [{ date: s.date, sets: l }] : []; });
+/** On this one the kilos are help, so progress means fewer of them. */
+const HELP = 'assisted-pull-up';
 /** Estimated one-rep best (Epley). Bodyweight moves are judged on reps. */
 export const strength = (s: { kg: number | null; reps: number | null }) => (s.kg ? s.kg * (1 + Math.min(s.reps ?? 0, 15) / 30) : (s.reps ?? 0));
 export const bestOf = (sets: { kg: number | null; reps: number | null }[]) => sets.reduce((b, s) => Math.max(b, strength(s)), 0);
@@ -104,26 +110,27 @@ const LEGS: Muscle[] = ['quads', 'hamstrings', 'glutes'];
 export const stepFor = (ex: string) => { const x = BY_ID[ex]; return !x ? 2.5 : x.load === 'dumbbell' ? 2 : LEGS.includes(x.main) && x.load !== 'body' ? 5 : 2.5; };
 
 /** Reach the top of the rep range on every set, then add weight and start again from the bottom. */
-export function suggest(m: Pick<Move, 'ex' | 'lo' | 'hi'>, sessions: Session[]): { kg: number | null; reps: number; why: string } {
-  const h = history(m.ex, sessions), last = h[0]; if (!last) return { kg: null, reps: m.lo, why: 'First time. Pick a weight you could lift about three more times than asked.' };
+export function suggest(m: Pick<Move, 'ex' | 'lo' | 'hi' | 'kg' | 'note'>, sessions: Session[]): { kg: number | null; reps: number; why: string } {
+  const h = history(m.ex, sessions), last = h[0]; if (!last) return m.kg || m.note ? { kg: m.kg ?? null, reps: m.lo, why: `Starting point: ${m.note || `${m.kg}kg`}. Stop with about 2 reps left.` } : { kg: null, reps: m.lo, why: 'First time. Pick a weight you could lift about three more times than asked.' };
   const kg = last.sets.reduce<number | null>((t, s) => (s.kg != null && (t == null || s.kg > t) ? s.kg : t), null), at = last.sets.filter(s => s.kg === kg), low = Math.min(...at.map(s => s.reps!));
+  if (m.ex === HELP && kg) return low >= m.hi ? { kg: Math.max(0, kg - 5), reps: m.lo, why: 'Top of the range, so take 5kg less help.' } : { kg, reps: Math.min(m.hi, low + 1), why: 'Same help, one more rep than last time.' };
   if (low >= m.hi && at.length >= 2) return kg ? { kg: kg + stepFor(m.ex), reps: m.lo, why: `You got every set to ${m.hi}, so go up ${stepFor(m.ex)}kg.` } : { kg: null, reps: low + 1, why: 'Top of the range. Add a rep, or hold some weight.' };
   const before = h[1] ? h[1].sets.filter(s => s.kg === kg) : [];
   if (kg && low < m.lo && before.length && Math.min(...before.map(s => s.reps!)) < m.lo) return { kg: Math.round((kg * 0.9) / 0.5) * 0.5, reps: m.lo, why: 'Two sessions short of the range. Drop 10% and build back up.' };
   return { kg, reps: Math.min(m.hi, low + 1), why: kg ? 'Same weight, one more rep than last time.' : 'One more rep than last time.' };
 }
 /** No better than three sessions earlier. */
-export const stalled = (ex: string, sessions: Session[]) => { const h = history(ex, sessions); return h.length >= 4 && Math.max(...h.slice(0, 3).map(x => bestOf(x.sets))) <= bestOf(h[3].sets) * 1.001; };
+export const stalled = (ex: string, sessions: Session[]) => { if (ex === HELP) return false; const h = history(ex, sessions); return h.length >= 4 && Math.max(...h.slice(0, 3).map(x => bestOf(x.sets))) <= bestOf(h[3].sets) * 1.001; };
 /** The first fortnight has one set fewer, unless already training, because soreness is what stops most people. */
-export const easingIn = (t: Training, today = dayKey()) => !!t.setup && t.setup.level !== 'steady' && today < shiftDay(t.setup.start, 14);
+export const easingIn = (t: Training, today = dayKey()) => !!t.setup && !t.routines.every(r => r.own) && t.setup.level !== 'steady' && today < shiftDay(t.setup.start, 14);
 
 export function startSession(t: Training, r: Routine | null, today = dayKey()): Session {
-  const ease = easingIn(t, today) ? 1 : 0;
+  const ease = easingIn(t, today) && !r?.own ? 1 : 0;
   return { id: uid(), date: today, name: r?.name ?? 'Workout', ...(r ? { routineId: r.id } : {}), start: Date.now(), lifts: (r?.moves ?? []).map(m => newLift(m, t.sessions, ease)) };
 }
 export function newLift(m: Move, sessions: Session[], ease = 0): Lift {
   const s = suggest(m, sessions), sets = Math.max(Math.min(2, m.sets), m.sets - ease);
-  return { ex: m.ex, lo: m.lo, hi: m.hi, sets: Array.from({ length: sets }, () => ({ kg: s.kg, reps: s.reps, done: false })) };
+  return { ex: m.ex, lo: m.lo, hi: m.hi, ...(m.kg ? { kg: m.kg } : {}), ...(m.note ? { note: m.note } : {}), sets: Array.from({ length: sets }, () => ({ kg: s.kg, reps: s.reps, done: false })) };
 }
 /** Gives the sets still to do the weight just used, unless they already have one. */
 export const carry = (sets: SetLog[], kg: number | null): SetLog[] => sets.map(s => (!s.done && s.kg == null ? { ...s, kg } : s));
@@ -140,8 +147,8 @@ export function logInto(s: Session, ex: string, sets: { kg: number | null; reps:
 }
 /** Only what was actually done is kept. */
 export const finished = (s: Session, now = Date.now()): Session | null => { const lifts = s.lifts.map(l => ({ ...l, sets: doneSets(l) })).filter(l => l.sets.length); return lifts.length ? { ...s, end: now, lifts } : null; };
-export const records = (s: Session, before: Session[]) => s.lifts.filter(l => { const h = history(l.ex, before); return h.length > 0 && bestOf(l.sets) > Math.max(...h.map(x => bestOf(x.sets))) * 1.001; }).map(l => l.ex);
-export const volume = (s: Session) => s.lifts.reduce((t, l) => t + l.sets.reduce((a, x) => a + (x.done ? (x.kg ?? 0) * (x.reps ?? 0) : 0), 0), 0);
+export const records = (s: Session, before: Session[]) => s.lifts.filter(l => { if (l.ex === HELP) return false; const h = history(l.ex, before); return h.length > 0 && bestOf(l.sets) > Math.max(...h.map(x => bestOf(x.sets))) * 1.001; }).map(l => l.ex);
+export const volume = (s: Session) => s.lifts.reduce((t, l) => t + l.sets.reduce((a, x) => a + (x.done && l.ex !== HELP ? (x.kg ?? 0) * (x.reps ?? 0) : 0), 0), 0);
 export const restFor = (ex: string) => { const x = BY_ID[ex]; return x && x.also.length ? 120 : 75; };
 
 /* ---------- reading what someone types ---------- */
@@ -177,17 +184,21 @@ export function parseRoutine(text: string): Routine[] {
   for (const raw of text.slice(0, 6000).split(/\n/)) {
     const line = raw.replace(/[*_#`]/g, '').replace(/^\s*(?:[-•]|\d+[.)])\s+/, '').trim(); if (!line) continue;
     const colon = /^([^:\d]{2,30}|day \d[^:]{0,24})\s*:\s*(.*)$/i.exec(line), isHead = !colon && !/\d/.test(line) && line.length <= 30 && !findExercise(line);
-    if (colon || isHead) { cur = { id: uid(), name: tidy(colon ? colon[1] : line) || 'Workout', moves: [] }; out.push(cur); }
+    if (colon || isHead) { const head = tidy(colon ? colon[1] : line), day = DAYS.findIndex(d => new RegExp(`^${d.slice(0, 3)}(${d.slice(3)})?\\b`, 'i').test(head)), rest = day < 0 ? head : tidy(head.replace(/^\w+/, '')); cur = { id: uid(), name: rest || head || 'Workout', moves: [], own: true, ...(day < 0 ? {} : { day }) }; out.push(cur); }
     if (!cur || isHead) continue;
     for (const part of (colon ? colon[2] : line).split(/[,;]|\bthen\b|\band\b/i)) {
       const m = /^(.*?)[\s:]*(\d{1,2})\s*(?:x|×|sets?\s*(?:of|x)?)\s*(\d{1,3})(?:\s*(?:-|–|to)\s*(\d{1,3}))?/i.exec(part.trim()), name = (m ? m[1] : part).trim(); if (!name) continue;
+      if (!m && name.length > 40) continue;
       const known = findExercise(name), id = m ? exId(name) : known?.id; if (!id) continue;
+      const tail = m ? part.trim().slice(m.index + m[0].length).trim().replace(/[^\p{L}\p{N} .,()/–-]/gu, '').replace(/(\d)\s*[–-]\s*(\d)/g, '$1 to $2').replace(/^[ ,.–-]+/, '').slice(0, 40) : '', kg = /(\d+(?:\.\d+)?)(?: to \d+(?:\.\d+)?)?\s*kg/i.exec(tail);
       if (m || known) real++;
       const sets = m ? Number(m[2]) : 3, lo = m ? Number(m[3]) : known!.lo, hi = m ? Number(m[4] ?? m[3]) : known!.hi;
       if (sets < 1 || sets > 10 || lo < 1 || hi > 100) continue;
-      if (cur.moves.length < 14) cur.moves.push({ ex: id, sets, lo: Math.min(lo, hi), hi: m && !m[4] ? lo + 2 : Math.max(lo, hi) });
+      if (cur.moves.length < 14) cur.moves.push({ ex: id, sets, lo: Math.min(lo, hi), hi: m && !m[4] ? lo + 2 : Math.max(lo, hi), ...(kg && Number(kg[1]) <= 600 ? { kg: Number(kg[1]) } : {}), ...(tail ? { note: tail } : {}) });
     }
   }
   const days = out.filter(r => r.moves.length).slice(0, 7); return real >= 2 ? days : [];
 }
-export const routineText = (r: Routine) => `${r.name}: ${r.moves.map(m => `${exName(m.ex)} ${m.sets}x${m.lo}-${m.hi}`).join(', ')}`;
+export const routineText = (r: Routine) => `${r.day != null && r.name !== DAYS[r.day] ? DAYS[r.day] + ' ' : ''}${r.name}: ${r.moves.map(m => `${exName(m.ex)} ${m.sets}x${m.lo}-${m.hi}`).join(', ')}`;
+/** Saves new routines, and moves the training days to match when the routines name them. */
+export const withRoutines = (t: Training, routines: Routine[]): Partial<Training> => { const days = [...new Set(routines.flatMap(r => (r.day != null ? [r.day] : [])))].sort(); return { routines, setup: t.setup, ...(t.setup && days.length ? { setup: { ...t.setup, days } } : {}) }; };

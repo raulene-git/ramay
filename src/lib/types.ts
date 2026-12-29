@@ -27,11 +27,14 @@ export type Pace = 'gentle' | 'steady';
 export interface Body {
   sex: Sex; age: number; heightCm: number; weightKg: number; activity: Activity; goal: Goal; pace: Pace;
   /** set by hand; replaces the recommendation */ customKcal?: number;
+  /** grams a day, set by hand */ customProtein?: number;
+  /** the coach sets calories for lean muscle gain, and corrects them from weigh-ins. on is when it last changed */ coach?: { on: string; adjust: number; why?: string };
 }
 export type DietStyle = 'everything' | 'pescatarian' | 'vegetarian' | 'vegan';
 export interface Diet { style: DietStyle; avoid: Tag[]; loved: string[]; never: string[] }
 
-export interface PlanPerson { id: string; name: string; kcal: number; protein: number }
+/** boost is extra protein bought for this person alone, in grams of a product a day */
+export interface PlanPerson { id: string; name: string; kcal: number; protein: number; diet?: Diet; boost?: { id: string; g: number }[] }
 export interface PlanMeal { day: number; slot: Slot; recipeId: string }
 export interface Plan {
   id: string; createdAt: string; store: StoreId; budget: number; days: number; slots: Slot[]; maxMins: number;

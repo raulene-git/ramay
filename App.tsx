@@ -22,6 +22,9 @@ import { PlanScreen, PlannerScreen, RecipeScreen, ShopScreen } from './src/scree
 import { NutrientsScreen, TodayScreen } from './src/screens/today';
 import { PastScreen, RoutineScreen, SessionScreen, TrainScreen } from './src/screens/train';
 import { AboutScreen, YouScreen } from './src/screens/you';
+import { DELIVERIES } from './src/data/delivered';
+import { FIRST_PERSON } from './src/data/people';
+import { deliver } from './src/lib/deliver';
 import { flush, useApp } from './src/store/app';
 import { Overlays, T } from './src/ui/kit';
 import type { Screens } from './src/ui/nav';
@@ -36,7 +39,27 @@ function Tabs() {
   </Tab.Navigator>;
 }
 
+/** Adds anything an update brought for the person whose profile is open. */
+function useDeliveries() {
+  const id = useApp(s => s.activeId), name = useApp(s => s.accounts.find(a => a.id === s.activeId)?.name ?? ''), hasBody = useApp(s => !!s.data?.body);
+  useEffect(() => {
+    const s = useApp.getState(), d = s.data; if (!d) return;
+    for (const x of DELIVERIES) {
+      const same = (n: string) => n.trim().toLowerCase().split(/\s+/)[0] === x.to.toLowerCase();
+      const run = () => {
+        const now = useApp.getState(), was = now.data!, next = deliver(was, x); if (!next) return;
+        now.patch(next.training === was.training ? { got: next.got } : { got: next.got, training: next.training }); if (next.body && next.body !== was.body) now.setBody(next.body);
+        if (next.training !== was.training || next.body !== was.body) now.say(next.training !== was.training ? 'Your new plan is in Coach' : 'Your coach set your targets', () => { const u = useApp.getState(); u.patch({ training: was.training }); if (was.body) u.setBody(was.body); });
+      };
+      if (same(name)) run();
+      // A profile nobody has named yet could be anyone's, so ask once.
+      else if (name === FIRST_PERSON && !s.accounts.some(a => same(a.name)) && !d.got?.includes(x.id + ':asked')) { s.patch({ got: [...(d.got ?? []), x.id + ':asked'] }); s.ask({ title: `Is this ${x.to}'s profile?`, body: `There's a new training plan for ${x.to}. Yes adds it and replaces the current routine. Logged workouts stay.`, yes: `Yes, I'm ${x.to}`, run: () => { useApp.getState().patchAccount({ name: x.to }); } }); }
+    }
+  }, [id, name, hasBody]);
+}
+
 function Main() {
+  useDeliveries();
   const t = useTheme(), saveFailed = useApp(s => s.saveFailed);
   const base = t.dark ? DarkTheme : DefaultTheme;
   return <>

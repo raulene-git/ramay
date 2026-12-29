@@ -5,7 +5,7 @@ import { dayKey, uid } from '../lib/nutrition';
 import { KITS, LEVELS, buildRoutines, carry, exName, findExercise, history, logInto, moveFor, newLift, parseSets, records, restFor, setsText, suggest, volume, type Move, type Routine, type SetLog, type TrainSetup } from '../lib/training';
 import { useApp, useTraining } from '../store/app';
 import { ArrowUp, Check, Plus, Trash2, X } from '../ui/icons';
-import { Btn, Card, Chip, Field, H, IconBtn, Line, Note, NumField, Page, Pick, Stepper, T, Wrap } from '../ui/kit';
+import { Btn, Card, Chip, Field, H, IconBtn, Line, Note, NumField, Page, Pick, Stepper, T, Toggle, Wrap } from '../ui/kit';
 import { useNav, useParams } from '../ui/nav';
 import { useTheme } from '../ui/theme';
 import { dayText } from './coach';
@@ -23,6 +23,7 @@ export function TrainScreen() {
     <View style={{ gap: 8 }}><H size={19}>How long have you got?</H><Wrap>{[45, 60, 75].map(m => <Chip key={m} label={`${m} min`} on={s.mins === m} onPress={() => set({ mins: m })} />)}</Wrap></View>
     <View style={{ gap: 8 }}><H size={19}>What do you train with?</H><Pick value={s.kit} onChange={kit => set({ kit })} options={(Object.keys(KITS) as (keyof typeof KITS)[]).map(k => ({ value: k, ...KITS[k] }))} /></View>
     <View style={{ gap: 8 }}><H size={19}>Where are you starting from?</H><Pick value={s.level} onChange={level => set({ level })} options={(Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map(k => ({ value: k, ...LEVELS[k] }))} /></View>
+    <Toggle label="Upper body first" hint="The coach won't flag light leg work while this is on" on={!!s.upper} onChange={upper => set({ upper })} />
     <View style={{ gap: 8 }}><H size={19}>How much muscle do you want?</H><Wrap>{[[2, 'A bit, 2kg'], [4, 'Noticeable, 4kg'], [6, 'A lot, 6kg']].map(([k, l]) => <Chip key={k} label={l as string} on={s.gainKg === k} onPress={() => set({ gainKg: k as number })} />)}</Wrap>
       <NumField label="Or your own number" suffix="kg" value={s.gainKg} onChange={v => { if (v && v <= 20) set({ gainKg: v }); }} hint="If you've been there before, it's roughly your weight then minus your weight now" /></View>
     <T size={14} soft>General training advice for healthy adults. Check with a GP or physio first if you have an injury or a heart condition.</T>

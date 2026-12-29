@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DELIVERIES } from '../src/data/delivered';
+import { deliver } from '../src/lib/deliver';
 import { readBackup } from '../src/lib/backup';
 import { brief, coachCheck, coached, glance, mealIdeas, reply, review, supplements, timeline } from '../src/lib/coach';
 import { fromPack, toPack } from '../src/lib/code';
@@ -158,5 +160,18 @@ describe('coach-run targets', () => {
     const veg: Diet = { style: 'vegetarian', avoid: [], loved: [], never: [] }, req: PlanRequest = { store: 'aldi', budget: 50, days: 7, slots: ['breakfast', 'lunch', 'dinner', 'snack'], maxMins: 30, diet: { ...veg, avoid: ['fish'] }, have: [], people: [{ id: 'a', name: 'A', kcal: 2700, protein: 150, diet }, { id: 'b', name: 'B', kcal: 1900, protein: 80, diet: veg }] };
     const r = planWeek(req, {}, 7); if (!r.ok) throw new Error(); const plan = { ...req, people: r.people, meals: r.meals }, shop = buildShop(plan);
     expect(shop.total).toBeCloseTo(r.total, 2); expect(r.total).toBeLessThanOrEqual(50); expect(proteinCheck(r.people[0], plan).got).toBeGreaterThan(143); expect(r.people[1].boost?.some(x => x.id === 'chicken-breast') ?? false).toBe(false); expect(Math.abs(dayNutrients(r.people[0], 0, plan).kcal - 2700)).toBeLessThan(200);
+  });
+});
+
+describe('plans that arrive with an update', () => {
+  const x = DELIVERIES[0];
+  it('adds the plan once, and the targets as soon as there is a goal', () => {
+    const a = deliver({ body: null }, x, today)!; expect(a.training!.routines.map(r => [r.name, r.day, r.moves.length])).toEqual([['Push', 1, 6], ['Pull', 3, 6], ['Upper', 4, 7], ['Legs and core', 5, 7]]);
+    expect(a.training!.routines.every(r => r.moves.every(m => !m.ex.startsWith('my:')))).toBe(true); expect(a.training!.setup).toMatchObject({ days: [1, 3, 4, 5], gainKg: 4, upper: true }); expect(review(data(), a.training!, today).some(i => i.id === 'volume')).toBe(false); expect(a.body).toBeNull();
+    const b = deliver({ ...a, body }, x, today)!; expect(b.training).toBe(a.training); expect(b.body).toMatchObject({ customProtein: 150, goal: 'bulk', coach: { adjust: 0 } }); expect(deliver(b, x, today)).toBeNull();
+  });
+  it('replaces a built plan but keeps history, and leaves one already pasted in', () => {
+    const t = planned({ sessions: [session(today, 'bench', [[60, 8]])] }), a = deliver({ body, training: t }, x, today)!; expect(a.training!.routines).toHaveLength(4); expect(a.training!.sessions).toBe(t.sessions); expect(a.training!.setup!.start).toBe(t.setup!.start);
+    expect(deliver({ body, training: a.training }, x, today)!.training).toBe(a.training);
   });
 });

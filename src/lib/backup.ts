@@ -72,7 +72,7 @@ function cleanSession(v: unknown): Session | null {
 export function cleanTraining(v: unknown): Training {
   const x = obj(v), s = obj(x.setup), days = [...new Set(arr(s.days, 7).filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6))].sort(), t = obj(x.tastes);
   return { ...emptyTraining(),
-    setup: days.length && typeof s.start === 'string' && isDay(s.start) ? { days, kit: one(s.kit, ['home', 'dumbbells', 'gym'] as const, 'gym'), level: one(s.level, ['new', 'back', 'steady'] as const, 'new'), mins: num(s.mins, 20, 120) ?? 60, gainKg: num(s.gainKg, 0.5, 20) ?? 4, start: s.start } : null,
+    setup: days.length && typeof s.start === 'string' && isDay(s.start) ? { days, kit: one(s.kit, ['home', 'dumbbells', 'gym'] as const, 'gym'), level: one(s.level, ['new', 'back', 'steady'] as const, 'new'), mins: num(s.mins, 20, 120) ?? 60, gainKg: num(s.gainKg, 0.5, 20) ?? 4, start: s.start, ...(s.upper === true ? { upper: true } : {}) } : null,
     routines: cleanRoutines(x.routines),
     sessions: arr(x.sessions, 3000).flatMap(y => cleanSession(y) ?? []), active: x.active ? cleanSession(x.active) : null, notes: arr(x.notes, 60).map(n => cleanText(n, 200)).filter(Boolean), tastes: { easy: t.easy === true, fussyVeg: t.fussyVeg === true },
     chat: arr(x.chat, 60).flatMap(c => { const y = obj(c), text = typeof y.text === 'string' ? y.text.slice(0, 4000) : ''; return text ? [{ id: safeId(y.id), me: y.me === true, text }] : []; }) };

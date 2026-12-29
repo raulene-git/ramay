@@ -10,7 +10,7 @@ export interface Routine { id: string; name: string; moves: Move[]; day?: number
 export interface Lift extends Omit<Move, 'sets'> { sets: SetLog[] }
 export interface Session { id: string; date: string; name: string; routineId?: string; start: number; end?: number; lifts: Lift[] }
 export type Level = 'new' | 'back' | 'steady';
-export interface TrainSetup { /** 0 is Sunday */ days: number[]; kit: Kit; level: Level; mins: number; /** muscle to gain */ gainKg: number; start: string }
+export interface TrainSetup { /** 0 is Sunday */ days: number[]; kit: Kit; level: Level; mins: number; /** muscle to gain */ gainKg: number; start: string; /** chose to put upper body first, so light leg work isn't flagged */ upper?: boolean }
 export interface Tastes { easy: boolean; fussyVeg: boolean }
 export interface ChatLine { id: string; me: boolean; text: string }
 export interface Training { setup: TrainSetup | null; routines: Routine[]; sessions: Session[]; active: Session | null; notes: string[]; tastes: Tastes; chat: ChatLine[] }

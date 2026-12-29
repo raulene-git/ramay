@@ -20,6 +20,7 @@ export interface AccountData {
   /** the amount you last logged of each food, offered next time */ last?: Record<string, number>;
   weights: { date: string; kg: number }[]; photos: Photo[];
   /** routines, sessions and the coach's notes. Missing until the Coach tab is first used */ training?: Training;
+  /** deliveries already used or asked about, from src/data/delivered.ts */ got?: string[];
 }
 interface Household { plans: Plan[]; prices: PriceBook; have: string[]; store: StoreId; budget: number;
   /** let the app choose the shop */ auto: boolean; /** shops you can get to */ shops: StoreId[]; lastId?: string }
